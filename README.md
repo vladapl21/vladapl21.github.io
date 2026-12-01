@@ -35,7 +35,7 @@ There is nothing to build. GitHub Pages serves the `main` branch as it is, and `
 
 ## The loading screen
 
-While the 3D scene is built, the detector looks round the room: one at a time it picks out the things on the table (coffee, a shuttlecock, the ace of spades, a dartboard, the race car, eggs Benedict) as line drawings with a gold box and a label. When the scene is ready it finds the chessboard, holds for a beat and moves in. The round starts on a different object each visit, at least three objects are shown, and the screen removes itself if the main script ever fails. Its markup and drawings are at the top of `index.html`; the timing is `SLOT` in `js/main.js` and the 1.05s in `css/site.css`.
+While the 3D scene is built, a viewfinder picks out the things on the table one at a time (coffee, a shuttlecock, the ace of spades, a dartboard, the race car, eggs Benedict) as line drawings with a gold box and a label. When the scene is ready the viewfinder opens out onto the room. The round starts only after the heavy set-up work, begins on a different object each visit, and shows at least three objects; the screen removes itself if the main script ever fails. Its markup and drawings are at the top of `index.html`; the timing is `SLOT` in `js/main.js` and the 6s round in `css/site.css`.
 
 ## The opening callout
 

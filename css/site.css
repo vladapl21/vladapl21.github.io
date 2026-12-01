@@ -58,11 +58,11 @@ a { color: inherit; }
 h1, h2, h3, p, ul, figure { margin: 0; }
 
 /* ---------- loading screen ----------
-   The detector looks round the room while the scene is built. One at a time
-   it picks out the things on the table (a line drawing, a gold box locking
-   on, a label), then finishes on the chessboard and moves in.
-   Everything that moves uses transform or opacity only, so it keeps running
-   smoothly while the page is busy building the 3D scene. */
+   A viewfinder over a chequered floor. While the scene is built it picks out
+   the things on the table one at a time (a line drawing, a gold box locking
+   on, a label); when the scene is ready the viewfinder opens onto the room.
+   The round only starts once the heavy set-up work is over, and everything
+   that moves uses transform or opacity only, so it plays smoothly. */
 
 #loader {
   position: fixed;
@@ -74,7 +74,7 @@ h1, h2, h3, p, ul, figure { margin: 0; }
   background:
     radial-gradient(ellipse 70% 45% at 50% 46%, rgba(39, 116, 174, 0.3), rgba(39, 116, 174, 0) 70%),
     var(--night);
-  transition: opacity 0.6s 0.2s;
+  transition: opacity 0.55s 0.25s;
 }
 .loader-floor {
   position: absolute;
@@ -87,28 +87,38 @@ h1, h2, h3, p, ul, figure { margin: 0; }
   -webkit-mask-image: linear-gradient(to top, #000 5%, transparent 96%);
   mask-image: linear-gradient(to top, #000 5%, transparent 96%);
 }
-.loader-stage {
-  position: relative;
-  display: grid;
-  justify-items: center;
-  width: min(74vw, 19rem);
-  margin-top: -6vh;
-  transition: transform 0.85s cubic-bezier(0.3, 0, 0.2, 1);
-}
+.loader-stage { position: relative; display: grid; justify-items: center; width: min(74vw, 19rem); margin-top: -6vh; }
 .loader-frame { position: relative; width: clamp(10.5rem, 30vh, 14.5rem); aspect-ratio: 1; }
 
-/* One object: its box, label, scan line and drawing. The six take turns,
-   1.05 seconds each; --d is set per object so the round starts somewhere new
-   on every visit. */
+/* the viewfinder: four corner marks just outside the detection box */
+.loader-view {
+  position: absolute;
+  inset: -14px;
+  width: calc(100% + 28px);
+  height: calc(100% + 28px);
+  fill: none;
+  stroke: var(--gold);
+  stroke-width: 2;
+  stroke-linecap: square;
+  opacity: 0.75;
+  will-change: transform, opacity;
+  transition: transform 0.85s cubic-bezier(0.6, 0, 0.9, 0.5), opacity 0.6s 0.2s;
+}
+.loader-view path { vector-effect: non-scaling-stroke; }
+
+/* One object: its box, label, scan line and drawing. The six take turns, a
+   second each; --d is set per object so the round starts somewhere new on
+   every visit. Nothing moves until the page adds .is-running. */
 .loader-item {
   position: absolute;
   inset: 0;
   border: 2px solid var(--gold);
   background: rgba(2, 28, 46, 0.5);
   opacity: 0;
-  animation: loader-item 6.3s var(--d, 0s) infinite both;
+  will-change: transform, opacity;
+  animation: loader-item 6s var(--d, 0s) infinite both paused;
 }
-#loader .loader-tag { position: absolute; left: -2px; bottom: 100%; padding: 0.3rem 0.55rem; font-size: 1rem; animation: loader-tag 6.3s var(--d, 0s) infinite both; }
+#loader .loader-tag { position: absolute; left: -2px; bottom: 100%; padding: 0.3rem 0.55rem; font-size: 1rem; animation: loader-tag 6s var(--d, 0s) infinite both paused; }
 .loader-scan { position: absolute; inset: 0; overflow: hidden; }
 .loader-scan::before {
   content: '';
@@ -119,8 +129,11 @@ h1, h2, h3, p, ul, figure { margin: 0; }
   height: 36%;
   border-bottom: 2px solid var(--gold);
   background: linear-gradient(to bottom, rgba(255, 209, 0, 0), rgba(255, 209, 0, 0.18));
-  animation: loader-scan 6.3s var(--d, 0s) infinite both;
+  animation: loader-scan 6s var(--d, 0s) infinite both paused;
 }
+#loader.is-running .loader-item,
+#loader.is-running .loader-tag,
+#loader.is-running .loader-scan::before { animation-play-state: running; }
 .loader-art {
   position: absolute;
   inset: 8%;
@@ -139,13 +152,7 @@ h1, h2, h3, p, ul, figure { margin: 0; }
 .loader-art .gf { fill: var(--gold); stroke: none; }
 .loader-art .w { fill: #04253c; } /* wheels: outlined, and solid so they sit in front of the body */
 
-/* The last thing found: the board. Shown once the scene is ready. */
-.loader-final { animation: none; transform: scale(1.16); transition: opacity 0.3s, transform 0.5s cubic-bezier(0.2, 0.9, 0.2, 1); }
-#loader .loader-final .loader-tag { animation: none; }
-#loader.is-final .loader-item:not(.loader-final) { animation: none; opacity: 0; }
-#loader.is-final .loader-final { opacity: 1; transform: none; }
-
-.loader-bar { width: 100%; height: 3px; margin-top: 1.6rem; background: rgba(139, 184, 232, 0.22); overflow: hidden; }
+.loader-bar { width: 100%; height: 3px; margin-top: 1.9rem; background: rgba(139, 184, 232, 0.22); overflow: hidden; }
 #loader-fill {
   display: block;
   height: 100%;
@@ -156,9 +163,10 @@ h1, h2, h3, p, ul, figure { margin: 0; }
 }
 .loader-status { margin-top: 0.6rem; color: var(--sky); font-size: 0.9375rem; text-align: center; }
 
-/* leaving: the box pushes towards the viewer as the screen clears */
+/* ending: the objects clear, then the viewfinder opens out past the edges of the screen */
+#loader.is-final .loader-item { animation: none; opacity: 0; }
 #loader.is-done { opacity: 0; pointer-events: none; }
-#loader.is-done .loader-stage { transform: scale(1.14); }
+#loader.is-done .loader-view { transform: scale(9); opacity: 0; }
 
 /* Each object's turn is the first sixth of the round. */
 @keyframes loader-item {
@@ -648,6 +656,6 @@ body.no-board .no-board-note { display: block; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; }
-  .loader-item.is-first { opacity: 1; } /* one object, standing still */
+  #loader.is-running .loader-item.is-first { opacity: 1; } /* one object, standing still */
   #loader.is-final .loader-item.is-first { opacity: 0; }
 }

@@ -302,26 +302,33 @@ window.addEventListener('keydown', (e) => {
 
 const loader = $('#loader');
 const loaderLive = () => loader && loader.isConnected && !loader.dataset.done;
-// Moves the loading screen on: the bar and the status line.
-function loaderStep(value, text) {
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+function loaderStep(value) {
+  if (loaderLive()) $('#loader-fill').style.transform = `scaleX(${value})`;
+}
+// Starts the round of objects. Called once the heavy set-up work is over, so
+// the first object's entrance is not caught behind it.
+const SLOT = 1000; // ms per object; must match the stylesheet (six objects in 6s)
+let roundStarted = null;
+function loaderStart() {
   if (!loaderLive()) return;
-  $('#loader-fill').style.transform = `scaleX(${value})`;
-  $('#loader-status').textContent = text;
+  requestAnimationFrame(() => {
+    roundStarted = performance.now();
+    loader.classList.add('is-running');
+  });
 }
 // The scene is ready. Let the object on show finish its turn (and at least
-// three objects have theirs), then find the board and hold on it for a beat.
-const SLOT = 1050; // ms per object; must match the 1.05s in the stylesheet
-function loaderFinale() {
-  if (!loaderLive()) return Promise.resolve();
-  const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-  const elapsed = performance.now() - (window.__t0 || 0);
-  const until = reducedMotion ? 600 : Math.max(3 * SLOT, Math.ceil(elapsed / SLOT) * SLOT);
-  return wait(Math.max(0, until - elapsed)).then(() => {
-    if (!loaderLive()) return null;
-    loader.classList.add('is-final');
-    loaderStep(1, 'Found the board');
-    return wait(reducedMotion ? 400 : 1000);
-  });
+// three have theirs), then clear the viewfinder so it can open onto the room.
+async function loaderFinale() {
+  if (!loaderLive()) return;
+  if (roundStarted == null) await wait(60);
+  const elapsed = performance.now() - (roundStarted ?? performance.now());
+  const until = reducedMotion ? 500 : Math.max(3 * SLOT, Math.ceil(elapsed / SLOT) * SLOT);
+  await wait(Math.max(0, until - elapsed));
+  if (!loaderLive()) return;
+  loader.classList.add('is-final');
+  loaderStep(1);
+  await wait(reducedMotion ? 100 : 280);
 }
 function loaderDone() {
   if (!loaderLive()) return;
@@ -339,10 +346,10 @@ $('#name').textContent = person.name;
 $('#year').textContent = new Date().getFullYear();
 $('#tracked').textContent = `${pieces.length} pieces tracked`;
 
-loaderStep(0.3, 'Looking around the room');
+loaderStep(0.25);
 try {
   const { createBoard } = await import('./board.js');
-  loaderStep(0.55, 'Laying the table');
+  loaderStep(0.5);
   await nextPaint();
 
   board = createBoard({
@@ -367,7 +374,8 @@ try {
     onHover: (id) => setHover(id),
     onFps: (fps) => { $('#fps').textContent = `${fps} fps`; },
   });
-  loaderStep(0.8, 'Lighting the lamp');
+  loaderStep(0.82);
+  loaderStart();
   document.body.classList.add('has-board');
 } catch (err) {
   // No WebGL (or the 3D code failed to load): the plain page has everything.

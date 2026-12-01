@@ -400,77 +400,47 @@ function mugOfCoffee() {
   return mug;
 }
 
-// A clock dial: minute track, hour marks, numerals, two hands and the flag.
-function dialTexture(hours, minutes) {
-  return canvasTexture(256, 256, (c, w) => {
-    const m = w / 2;
-    c.clearRect(0, 0, w, w);
-    c.fillStyle = '#efe9da';
-    c.beginPath(); c.arc(m, m, m - 2, 0, Math.PI * 2); c.fill();
-    c.strokeStyle = '#1a1612';
-    c.lineWidth = 2;
-    c.beginPath(); c.arc(m, m, m - 16, 0, Math.PI * 2); c.stroke();
-    for (let i = 0; i < 60; i++) {
-      const a = (i / 60) * Math.PI * 2;
-      const long = i % 5 === 0;
-      c.lineWidth = long ? 4 : 1.5;
-      c.beginPath();
-      c.moveTo(m + Math.sin(a) * (m - 16), m - Math.cos(a) * (m - 16));
-      c.lineTo(m + Math.sin(a) * (m - (long ? 34 : 25)), m - Math.cos(a) * (m - (long ? 34 : 25)));
-      c.stroke();
-    }
-    c.fillStyle = '#1a1612';
-    c.font = "700 30px Georgia, 'Times New Roman', serif";
-    c.textAlign = 'center';
-    c.textBaseline = 'middle';
-    for (const [text, a] of [['12', 0], ['3', 0.25], ['6', 0.5], ['9', 0.75]]) {
-      c.fillText(text, m + Math.sin(a * Math.PI * 2) * (m - 56), m - Math.cos(a * Math.PI * 2) * (m - 56) + 2);
-    }
-    // the flag, which the minute hand lifts as the hour runs out
-    c.fillStyle = '#b3261e';
-    c.beginPath(); c.moveTo(m - 30, 22); c.lineTo(m - 10, 20); c.lineTo(m - 18, 40); c.fill();
-    const hand = (turn, length, width) => {
-      c.save();
-      c.translate(m, m);
-      c.rotate(turn * Math.PI * 2);
-      c.beginPath();
-      c.moveTo(-width, 14); c.lineTo(-width * 0.4, -length); c.lineTo(width * 0.4, -length); c.lineTo(width, 14);
-      c.fill();
-      c.restore();
-    };
-    c.fillStyle = '#14110e';
-    hand((hours + minutes / 60) / 12, 56, 5.5);
-    hand(minutes / 60, 86, 4);
-    c.beginPath(); c.arc(m, m, 8, 0, Math.PI * 2); c.fill();
-  });
-}
-
-// An analogue chess clock: a wooden case on a plinth, two brass-rimmed dials,
-// and two plungers joined by a rocker, one pressed.
+// An analogue chess clock, kept simple: a wooden case on a plinth, two plain
+// dials with twelve marks and two hands each, and two plungers, one pressed.
+// Everything is matte, like the rest of the room.
 function chessClock() {
   const clock = new THREE.Group();
-  const wood = mat(0x4a2b18, 0.38);
-  const dark = mat(0x2a180d, 0.45);
-  const brass = metal(0xc9a227, 0.28);
-  const steel = metal(0xb9bec2, 0.3);
+  const wood = mat(0x4a2b18, 0.5);
+  const dark = mat(0x2a180d, 0.55);
+  const gold = mat(0xa8862c, 0.62);
+  const ink = mat(0x1b1713, 0.7);
+  const dial = mat(0xa9a394, 0.75);
   clock.add(box(4.9, 0.16, 1.78, dark, 0, 0.08, 0, { round: 0.05, cast: true }));
   clock.add(box(4.6, 2.2, 1.5, wood, 0, 1.24, 0, { round: 0.14, cast: true }));
   clock.add(box(4.74, 0.1, 1.62, dark, 0, 2.38, 0, { round: 0.04, cast: true }));
-  [[-1.14, 10, 9, 0.5], [1.14, 1, 52, 0.22]].forEach(([x, hours, minutes, up]) => {
-    const face = new THREE.Mesh(new THREE.CircleGeometry(0.84, 48), new THREE.MeshStandardMaterial({ map: dialTexture(hours, minutes), color: 0xb9b3a4, roughness: 0.5 }));
-    face.position.set(x, 1.26, 0.756);
-    const bezel = mesh(new THREE.TorusGeometry(0.87, 0.055, 10, 48), brass, x, 1.26, 0.76, false);
-    const pin = mesh(new THREE.SphereGeometry(0.05, 12, 8), brass, x, 1.26, 0.77, false);
-    // plunger: a steel stem with a domed brass cap
-    const stem = mesh(new THREE.CylinderGeometry(0.075, 0.075, up + 0.1, 12), steel, x, 2.43 + up / 2 - 0.05, 0, false);
-    const cap = mesh(spun([[0, 0], [0.2, 0], [0.23, 0.03], [0.23, 0.1], [0.19, 0.16], [0.1, 0.2], [0, 0.21]], 24), brass, x, 2.43 + up, 0);
+  const flat = (m) => { m.castShadow = false; m.receiveShadow = false; return m; };
+  [[-1.14, 10, 9, 0.34], [1.14, 1, 52, 0.16]].forEach(([x, hours, minutes, up]) => {
+    const face = new THREE.Group();
+    face.position.set(x, 1.26, 0.752);
+    face.add(flat(mesh(new THREE.CylinderGeometry(0.84, 0.84, 0.02, 48).rotateX(Math.PI / 2), dial, 0, 0, 0)));
+    face.add(flat(mesh(new THREE.TorusGeometry(0.85, 0.04, 8, 48), gold, 0, 0, 0.012)));
+    for (let k = 0; k < 12; k++) {
+      const a = (k / 12) * Math.PI * 2;
+      const mark = flat(mesh(new THREE.BoxGeometry(k % 3 ? 0.03 : 0.055, k % 3 ? 0.1 : 0.15, 0.01), ink, Math.sin(a) * 0.68, Math.cos(a) * 0.68, 0.014));
+      mark.rotation.z = -a;
+      face.add(mark);
+    }
+    const hand = (turn, length, width) => {
+      const a = turn * Math.PI * 2;
+      const h = flat(mesh(new THREE.BoxGeometry(width, length, 0.012), ink, Math.sin(a) * length * 0.42, Math.cos(a) * length * 0.42, 0.022));
+      h.rotation.z = -a;
+      face.add(h);
+    };
+    hand((hours + minutes / 60) / 12, 0.4, 0.06);
+    hand(minutes / 60, 0.6, 0.042);
+    face.add(flat(mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.03, 16).rotateX(Math.PI / 2), ink, 0, 0, 0.026)));
+    clock.add(face);
+    // plunger: a short stem with a rounded cap
+    clock.add(flat(mesh(new THREE.CylinderGeometry(0.07, 0.07, up + 0.1, 12), dark, x, 2.43 + up / 2 - 0.05, 0)));
+    const cap = mesh(spun([[0, 0], [0.19, 0], [0.22, 0.03], [0.22, 0.09], [0.18, 0.15], [0.09, 0.18], [0, 0.185]], 24), gold, x, 2.43 + up, 0);
     cap.receiveShadow = false;
-    clock.add(face, bezel, pin, stem, cap);
+    clock.add(cap);
   });
-  // the rocker that lifts one plunger as the other goes down
-  const rocker = box(2.36, 0.05, 0.14, steel, 0, 2.43 + 0.36 - 0.04, 0);
-  rocker.rotation.z = -Math.atan((0.5 - 0.22) / 2.28);
-  clock.add(rocker, mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.34, 10), steel, 0, 2.6, 0, false));
   return clock;
 }
 
@@ -889,15 +859,15 @@ function raceCar() {
   part(new THREE.CircleGeometry(0.075, 16).rotateY(Math.PI), mat(0x050506, 0.9), 0, 0.84, 0.315); // the intake
   // sidepods, with a dark inlet at the front of each
   for (const sx of [-1, 1]) {
-    part(loft([[-0.38, 0.3, 0.26, 0.37, sx * 0.6], [-0.2, 0.42, 0.32, 0.38, sx * 0.6], [0.3, 0.5, 0.34, 0.37, sx * 0.58], [0.9, 0.44, 0.26, 0.34, sx * 0.5], [1.4, 0.2, 0.14, 0.3, sx * 0.36]], 20, 3.2), paint);
-    const inlet = part(new THREE.CircleGeometry(0.1, 16).rotateY(Math.PI), mat(0x050506, 0.9), sx * 0.6, 0.38, -0.385);
+    part(loft([[-0.38, 0.3, 0.3, 0.34, sx * 0.6], [-0.2, 0.42, 0.36, 0.36, sx * 0.6], [0.3, 0.5, 0.38, 0.36, sx * 0.58], [0.9, 0.44, 0.3, 0.33, sx * 0.5], [1.4, 0.2, 0.18, 0.28, sx * 0.36]], 20, 3.2), paint);
+    const inlet = part(new THREE.CircleGeometry(0.1, 16).rotateY(Math.PI), mat(0x050506, 0.9), sx * 0.6, 0.35, -0.385);
     inlet.scale.set(1.25, 1.05, 1);
     // mirror on a stalk
     g.add(rod([sx * 0.3, 0.66, -0.3], [sx * 0.5, 0.74, -0.34], 0.012, carbon));
     part(new THREE.BoxGeometry(0.16, 0.08, 0.05), carbon, sx * 0.55, 0.75, -0.34);
   }
-  // floor and the plank under it
-  part(new THREE.BoxGeometry(1.5, 0.035, 3.0), carbon, 0, 0.15, 0.3);
+  // the floor: a thin tray tucked under the body, narrow at the front and widest under the sidepods
+  part(loft([[-1.05, 0.34, 0.035, 0.165], [-0.55, 0.9, 0.04, 0.165], [-0.2, 1.3, 0.045, 0.165], [0.9, 1.34, 0.045, 0.165], [1.35, 1.0, 0.04, 0.165], [1.75, 0.6, 0.035, 0.17]], 20, 5), carbon);
   // cockpit, driver and halo
   const cockpit = part(new THREE.SphereGeometry(1, 20, 12), mat(0x08090a, 0.8), 0, 0.705, 0.12);
   cockpit.scale.set(0.2, 0.05, 0.36);
@@ -943,8 +913,8 @@ function raceCar() {
 
   // its shadow on whatever it stands on: dark under each tyre, softer under the body and wings
   const mid = -0.31; // the car's middle, front to back
-  const feet = [{ x: 0, z: 0.1, rx: 0.5, rz: 1.9, rect: true, rot: 0, a: 0.4, blur: 0.3 }, { x: 0, z: -2.5, rx: 0.9, rz: 0.1, rect: true, rot: 0, a: 0.35, blur: 0.12 }, { x: 0, z: 1.8, rx: 0.7, rz: 0.15, rect: true, rot: 0, a: 0.28, blur: 0.2 }];
-  for (const [z, , width, track] of wheels) for (const sx of [-1, 1]) feet.push({ x: sx * track, z, rx: width / 2 - 0.03, rz: 0.2, rect: true, rot: 0, a: 0.7, blur: 0.1 });
+  const feet = [{ x: 0, z: 0.1, rx: 0.6, rz: 2.05, rect: false, rot: 0, a: 0.32, blur: 0.4 }, { x: 0, z: -2.5, rx: 0.85, rz: 0.1, rect: false, rot: 0, a: 0.28, blur: 0.14 }, { x: 0, z: 1.8, rx: 0.65, rz: 0.14, rect: false, rot: 0, a: 0.22, blur: 0.22 }];
+  for (const [z, , width, track] of wheels) for (const sx of [-1, 1]) feet.push({ x: sx * track, z, rx: width / 2 - 0.02, rz: 0.2, rect: false, rot: 0, a: 0.7, blur: 0.1 });
   for (const f of feet) f.z -= mid;
   const shadow = shadowPatch(2.5, 5.4, feet);
   shadow.position.z = mid;
@@ -968,27 +938,26 @@ function golfBalls() {
   profile.push([0, 0.16]);
   g.add(mesh(spun(profile, 56), mat(0x2b1a0f, 0.42), 0, 0, 0));
   const ball = new THREE.SphereGeometry(0.4, 28, 18);
-  const dimples = canvasTexture(256, 128, (c, w, h) => {
-    c.fillStyle = '#808080';
-    c.fillRect(0, 0, w, h);
-    c.fillStyle = '#3c3c3c';
-    for (let row = 0; row < 8; row++) {
-      for (let col = 0; col < 16; col++) {
-        c.beginPath();
-        c.arc((col + (row % 2 ? 0.5 : 0)) * 16 + 4, row * 16 + 8, 4.6, 0, Math.PI * 2);
-        c.fill();
-      }
-    }
-  }, { srgb: false, repeat: [2, 2] });
-  const white = new THREE.MeshStandardMaterial({ color: 0xf7f6f1, roughness: 0.4, bumpMap: dimples, bumpScale: 1.6 });
-  const add = (x, y, z) => {
+  const white = mat(0xf7f6f1, 0.45);
+  // each ball carries a short printed alignment line, which is what says "golf" without the dimples
+  const line = new THREE.CylinderGeometry(0.4015, 0.4015, 0.034, 14, 1, true, -0.42, 0.84);
+  const blue = mat(0x2774ae, 0.5);
+  const add = (x, y, z, tilt, turn) => {
     const m = mesh(ball, white, x, y, z);
     m.receiveShadow = false; // a small sphere only picks up speckle from the shadow map
     g.add(m);
+    const mark = mesh(line, blue, x, y, z);
+    mark.rotation.set(tilt, turn, 0.3, 'YXZ');
+    mark.castShadow = false;
+    mark.receiveShadow = false;
+    g.add(mark);
   };
-  for (const [x, z] of [[-0.41, -0.41], [0.41, -0.41], [-0.41, 0.41], [0.41, 0.41]]) add(x, 0.56, z);
-  add(0, 1.11, 0);
-  add(-2.0, 0.4, 1.2);
+  add(-0.41, 0.56, -0.41, 1.2, 2.2);
+  add(0.41, 0.56, -0.41, 0.9, -1.4);
+  add(-0.41, 0.56, 0.41, -1.1, 0.6);
+  add(0.41, 0.56, 0.41, -0.8, -0.5);
+  add(0, 1.11, 0, -1.0, 0.2);
+  add(-2.0, 0.4, 1.2, -0.9, -0.3);
   return g;
 }
 
