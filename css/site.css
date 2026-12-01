@@ -11,7 +11,7 @@
   font-family: 'Sofia Sans Extra Condensed';
   src: url('../fonts/sofia-sans-extra-condensed.woff2') format('woff2');
   font-weight: 1 1000;
-  font-display: swap;
+  font-display: block; /* the name is the first thing on screen: never show it in a stand-in font */
 }
 
 /* Graduate (SIL Open Font License): only used for the lettering sewn on the banner. */
@@ -56,6 +56,106 @@ body::before {
 a { color: inherit; }
 :focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
 h1, h2, h3, p, ul, figure { margin: 0; }
+
+/* ---------- loading screen ----------
+   The detector locks on to the name while the scene is built: a gold box,
+   a sweeping scan line, and a confidence that climbs as the page loads.
+   Everything that moves uses transform or opacity only, so it keeps running
+   smoothly while the page is busy building the 3D scene. */
+
+#loader {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse 70% 45% at 50% 46%, rgba(39, 116, 174, 0.3), rgba(39, 116, 174, 0) 70%),
+    var(--night);
+  transition: opacity 0.6s 0.2s;
+}
+.loader-floor {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 100%;
+  height: 46%;
+  fill: #0d456c;
+  opacity: 0.6;
+  -webkit-mask-image: linear-gradient(to top, #000 5%, transparent 96%);
+  mask-image: linear-gradient(to top, #000 5%, transparent 96%);
+}
+.loader-stage {
+  position: relative;
+  display: grid;
+  justify-items: stretch;
+  margin-top: -6vh;
+  transition: transform 0.85s cubic-bezier(0.3, 0, 0.2, 1);
+}
+.loader-box {
+  position: relative;
+  padding: clamp(0.9rem, 3.4vw, 1.9rem) clamp(1.1rem, 4.6vw, 2.5rem) clamp(0.8rem, 3vw, 1.6rem);
+  border: 2px solid var(--gold);
+  background: rgba(2, 28, 46, 0.55);
+  animation: loader-lock 0.6s cubic-bezier(0.2, 0.9, 0.2, 1) both;
+}
+.loader-box::after {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  border: 2px solid var(--gold);
+  animation: loader-ring 1.7s ease-out 0.5s infinite both;
+  pointer-events: none;
+}
+.loader-tag { position: absolute; left: -2px; bottom: 100%; padding: 0.3rem 0.55rem; font-size: clamp(0.875rem, 2.6vw, 1.0625rem); }
+.loader-scan { position: absolute; inset: 0; overflow: hidden; }
+.loader-scan::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 36%;
+  border-bottom: 2px solid var(--gold);
+  background: linear-gradient(to bottom, rgba(255, 209, 0, 0), rgba(255, 209, 0, 0.2));
+  animation: loader-scan 1.7s cubic-bezier(0.45, 0, 0.55, 1) 0.35s infinite both;
+}
+.loader-name {
+  position: relative;
+  font: 800 clamp(2.9rem, 12.5vw, 7.6rem) / 0.84 var(--display);
+  letter-spacing: 0.005em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.loader-name span { display: block; }
+.loader-bar { height: 3px; margin-top: 0.9rem; background: rgba(139, 184, 232, 0.22); overflow: hidden; }
+#loader-fill {
+  display: block;
+  height: 100%;
+  background: var(--gold);
+  transform: scaleX(0.08);
+  transform-origin: 0 50%;
+  transition: transform 1s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.loader-status { margin-top: 0.6rem; color: var(--sky); font-size: 0.9375rem; }
+
+/* leaving: the box pushes towards the viewer as the screen clears */
+#loader.is-done { opacity: 0; pointer-events: none; }
+#loader.is-done .loader-stage { transform: scale(1.12); }
+
+@keyframes loader-ring {
+  from { transform: scale(1); opacity: 0.8; }
+  to { transform: scale(1.1, 1.22); opacity: 0; }
+}
+@keyframes loader-lock {
+  from { transform: scale(1.22); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
+}
+@keyframes loader-scan {
+  from { transform: translateY(-100%); }
+  to { transform: translateY(280%); }
+}
 
 /* ---------- board mode: one fixed screen ---------- */
 
@@ -152,8 +252,6 @@ body.has-panel .scrim { opacity: 1; }
 .index .glyph { width: 1.1em; text-align: center; opacity: 0.75; }
 .index a:hover, .index a.is-hot, .index a[aria-current] { color: var(--gold); }
 .index a[aria-current] { font-weight: 700; }
-/* the featured project carries a small gold dot */
-.index .is-featured a::after { content: ''; align-self: center; width: 0.4rem; height: 0.4rem; border-radius: 50%; background: var(--gold); }
 
 /* detection boxes */
 .det {
@@ -166,50 +264,35 @@ body.has-panel .scrim { opacity: 1; }
   will-change: transform;
 }
 #overlay.is-live .det { opacity: 1; }
-/* The speech bubble over the featured piece when the page first loads. */
-.bubble {
+/* The callout on the featured piece when the page first loads: a detection
+   label opened out, joined to the piece's box by a gold line. */
+.callout {
   position: absolute;
   left: 0;
   top: 0;
   z-index: 4;
   width: max-content;
-  max-width: min(19rem, calc(100vw - 16px));
+  max-width: min(15.5rem, calc(100vw - 16px));
   opacity: 0;
   visibility: hidden;
   transition: opacity 0.4s, visibility 0s 0.4s;
   will-change: transform;
 }
-.bubble.is-on { opacity: 1; visibility: visible; transition-delay: 0s; pointer-events: auto; cursor: pointer; }
-.bubble-in {
-  position: relative;
-  padding: 0.6rem 0.85rem 0.7rem;
-  background: var(--ivory);
-  color: var(--night);
-  border-radius: 14px;
-  box-shadow: 0 12px 34px rgba(0, 8, 16, 0.55);
-  transform-origin: var(--tail, 50%) 100%;
-  animation: bubble-bob 2.2s ease-in-out infinite;
+.callout.is-on { opacity: 1; visibility: visible; transition-delay: 0s; pointer-events: auto; cursor: pointer; }
+.callout .det-tag { display: inline-block; padding: 0.3rem 0.5rem; font-size: 0.9375rem; }
+.callout-body {
+  padding: 0.55rem 0.7rem 0.65rem;
+  background: rgba(2, 28, 46, 0.94);
+  box-shadow: inset 0 0 0 1px var(--gold);
+  color: var(--ivory);
 }
-.bubble-in::after {
-  content: '';
-  position: absolute;
-  left: var(--tail, 50%);
-  top: 100%;
-  width: 16px;
-  height: 16px;
-  background: var(--ivory);
-  border-radius: 0 0 4px 0;
-  transform: translate(-50%, -55%) rotate(45deg);
-}
-.bubble b { display: block; font: 800 1.75rem/0.95 var(--display); }
-.bubble span { display: block; margin-top: 0.3rem; font-size: 0.9375rem; line-height: 1.3; }
-.bubble i { display: block; margin-top: 0.4rem; color: #1b5c8f; font-style: normal; font-weight: 700; font-size: 0.875rem; }
-.bubble:hover .bubble-in { background: #fff; }
-.bubble:hover .bubble-in::after { background: #fff; }
-@keyframes bubble-bob {
-  0%, 100% { transform: translateY(0) scale(1); }
-  50% { transform: translateY(-5px) scale(1.035); }
-}
+.callout-body b { display: block; font: 800 1.5rem/1 var(--display); }
+.callout-body span { display: block; margin-top: 0.3rem; font-size: 0.9375rem; line-height: 1.35; text-wrap: balance; }
+.callout-body i { display: block; margin-top: 0.4rem; color: var(--gold); font-style: normal; font-weight: 700; font-size: 0.875rem; }
+.callout:hover .callout-body { box-shadow: inset 0 0 0 2px var(--gold); }
+.callout-line { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity 0.4s; }
+.callout-line.is-on { opacity: 1; }
+.callout-line polyline { fill: none; stroke: var(--gold); stroke-width: 1.5; }
 
 /* Its piece: a solid gold box with a ring that pulses outwards. */
 .det.is-showcase { border: 2px solid var(--gold); z-index: 3; }
@@ -460,9 +543,8 @@ body.no-board .no-board-note { display: block; }
   .index a[aria-current] { border-color: var(--gold); }
   body.has-panel .index { visibility: hidden; }
   .index .is-featured { order: -1; }
-  .index .is-featured a { border-color: var(--gold); }
-  .bubble b { font-size: 1.5rem; }
-  .bubble span { font-size: 0.875rem; }
+  .callout-body b { font-size: 1.35rem; }
+  .callout-body span { font-size: 0.875rem; }
   /* On a phone the name sits over the sofa, so the top is darkened further to keep it readable. */
   .scrim { opacity: 1; background: linear-gradient(to bottom, rgba(2, 20, 34, 0.97) 0, rgba(2, 20, 34, 0.9) 8rem, rgba(2, 20, 34, 0) 13rem); }
 

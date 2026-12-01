@@ -33,9 +33,13 @@ Then go to http://localhost:8000. Opening `index.html` straight from disk will n
 
 There is nothing to build. GitHub Pages serves the `main` branch as it is, and `netlify.toml` tells Netlify to do the same (publish the repo root, no build command). Once the repo is linked to a Netlify site, every push to `main` updates both.
 
-## The opening bubble
+## The loading screen
 
-When the page first loads, a speech bubble sits over the featured piece (mychessprep.com, on the black queen) and its box pulses. It goes away for good as soon as any section is opened, or after 30 seconds, and the idle pop-ups take over. The bubble's words are the `showcase` entry in `js/content.js`; move that entry to another piece to feature something else.
+While the 3D scene is built, a loading screen shows the detector locking on to the name over a chequered floor: a gold box with a scan line, and a confidence that climbs with each loading stage (`loaderStep` in `js/main.js`). It stays up for at least a second and a half so its entrance always plays, and removes itself if the main script ever fails. Its markup is at the top of `index.html`.
+
+## The opening callout
+
+When the page first loads, the featured piece (mychessprep.com, on the black queen) gets a detection-style callout: its gold tag, a dark panel of text and a gold line back to its box, which pulses. It goes away for good as soon as any section is opened, or after 30 seconds, and the idle pop-ups take over. The words are the `showcase` entry in `js/content.js`; move that entry to another piece to feature something else.
 
 ## Speed
 

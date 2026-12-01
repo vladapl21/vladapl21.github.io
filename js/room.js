@@ -13,8 +13,10 @@ export const ROOM = { left: -64, right: 64, back: -46, front: 78, height: 54 };
 
 // ---------- small helpers ----------
 
-// Set by buildRoom: phones and tablets get smaller textures.
+// Set by buildRoom: phones and tablets get smaller textures; `reflections` is
+// the environment map that polished metal mirrors.
 let lite = false;
+let reflections = null;
 
 // Draws a texture. `draw` always works in w x h units; `scale` shrinks the
 // real canvas, which makes it quicker to draw and lighter to hold.
@@ -104,6 +106,50 @@ function blob(w, d, x, z, opacity = 0.55) {
     new THREE.MeshBasicMaterial({ map: blobTexture, transparent: true, opacity, depthWrite: false }),
   );
   m.position.set(x, FLOOR + 0.11, z);
+  m.renderOrder = 1;
+  return m;
+}
+
+// A soft-edged dark shape. Canvas blur filters are missing in Safari, so the
+// shape is drawn off the canvas and only its blurred shadow lands on it.
+function softShadow(c, blur, alpha, path) {
+  const k = c.getTransform().a; // real pixels per drawing unit
+  const far = 6000;
+  c.save();
+  c.shadowColor = `rgba(0, 0, 0, ${alpha})`;
+  c.shadowBlur = blur * k;
+  c.shadowOffsetX = far * k;
+  c.translate(-far, 0);
+  c.fillStyle = '#000';
+  c.beginPath();
+  path(c);
+  c.fill();
+  c.restore();
+}
+
+// Contact shadows on the table top: where each object touches the wood, a
+// small dark patch is painted into one texture. The lamp's own shadows can't
+// do this part, because a shadow map loses the last sliver next to a contact.
+const CONTACT_PX = 40; // texture pixels per unit
+const TABLE_W = 31;
+const TABLE_D = 20;
+function contactShadows(feet) {
+  const map = canvasTexture(TABLE_W * CONTACT_PX, TABLE_D * CONTACT_PX, (c, w, h) => {
+    c.clearRect(0, 0, w, h);
+    for (const f of feet) {
+      softShadow(c, f.blur * CONTACT_PX, f.a, (p) => {
+        p.translate((f.x + TABLE_W / 2) * CONTACT_PX, (f.z + TABLE_D / 2) * CONTACT_PX);
+        p.rotate(-f.rot);
+        if (f.rect) p.rect(-f.rx * CONTACT_PX, -f.rz * CONTACT_PX, 2 * f.rx * CONTACT_PX, 2 * f.rz * CONTACT_PX);
+        else p.ellipse(0, 0, f.rx * CONTACT_PX, f.rz * CONTACT_PX, 0, 0, Math.PI * 2);
+      });
+    }
+  });
+  const m = new THREE.Mesh(
+    new THREE.PlaneGeometry(TABLE_W, TABLE_D).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
+  );
+  m.position.y = TABLE_TOP + 0.006;
   m.renderOrder = 1;
   return m;
 }
@@ -277,7 +323,7 @@ function mesh(geometry, material, x, y, z, cast = true) {
 function mugOfCoffee() {
   const ceramic = mat(0xf1ece0, 0.35);
   const mug = new THREE.Group();
-  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.55, 1.35, 28, 1, true), new THREE.MeshStandardMaterial({ color: 0xf1ece0, roughness: 0.35, side: THREE.DoubleSide }));
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.55, 1.35, 44, 1, true), new THREE.MeshStandardMaterial({ color: 0xf1ece0, roughness: 0.35, side: THREE.DoubleSide }));
   body.position.y = 0.68;
   const base = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 0.08, 28), ceramic);
   base.position.y = 0.04;
@@ -308,42 +354,240 @@ function chessClock() {
   return clock;
 }
 
-// Eggs Benedict: two muffin halves, ham, poached eggs, hollandaise, chives.
-function eggsBenedict() {
-  const g = new THREE.Group();
-  g.add(mesh(new THREE.CylinderGeometry(2.5, 1.9, 0.16, 40), mat(0xf4f1ea, 0.3), 0, 0.08, 0));
-  const rim = mesh(new THREE.TorusGeometry(2.42, 0.07, 8, 48).rotateX(Math.PI / 2), mat(0xf4f1ea, 0.3), 0, 0.17, 0, false);
-  g.add(rim);
-  const rand = rng(31);
-  for (const [x, z] of [[-0.85, 0.15], [0.9, -0.25]]) {
-    g.add(mesh(new THREE.CylinderGeometry(0.82, 0.86, 0.34, 24), mat(0xc79a5b, 0.9), x, 0.33, z));
-    g.add(mesh(new THREE.CylinderGeometry(0.9, 0.9, 0.08, 24), mat(0xd9848a, 0.7), x, 0.54, z));
-    const egg = mesh(new THREE.SphereGeometry(0.74, 24, 16), mat(0xfbf8f0, 0.35), x, 0.78, z);
-    egg.scale.y = 0.56;
-    g.add(egg);
-    const sauce = mesh(new THREE.SphereGeometry(0.6, 24, 16), mat(0xf2c12e, 0.3), x + 0.04, 0.98, z);
-    sauce.scale.set(1, 0.38, 0.92);
-    g.add(sauce);
-    const drip = mesh(new THREE.SphereGeometry(0.3, 14, 10), mat(0xf2c12e, 0.3), x + 0.5, 0.74, z + 0.36);
-    drip.scale.set(0.8, 1.1, 0.7);
-    g.add(drip);
-    for (let k = 0; k < 7; k++) {
-      const a = rand() * Math.PI * 2;
-      const r = rand() * 0.42;
-      const chive = mesh(new THREE.BoxGeometry(0.13, 0.03, 0.05), mat(0x3f8a3c, 0.8), x + 0.04 + Math.cos(a) * r, 0.985 + 0.228 * Math.sqrt(1 - (r / 0.6) ** 2), z + Math.sin(a) * r * 0.92, false);
-      chive.rotation.y = rand() * 3;
-      g.add(chive);
+// A shape spun round the vertical axis from [radius, height] points, with an
+// uneven outline so that food does not look machined.
+function spun(points, segments, wobble = 0, seed = 1, wave = 0) {
+  const g = new THREE.LatheGeometry(points.map(([r, y]) => new THREE.Vector2(r, y)), segments);
+  if (!wobble && !wave) return g;
+  const rand = rng(seed);
+  const ph = [rand() * 6.283, rand() * 6.283, rand() * 6.283];
+  const rMax = Math.max(...points.map((p) => p[0]));
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i);
+    const z = p.getZ(i);
+    const r = Math.hypot(x, z);
+    if (r < 1e-4) continue;
+    const a = Math.atan2(z, x);
+    const k = 1 + wobble * (0.6 * Math.sin(2 * a + ph[0]) + 0.3 * Math.sin(3 * a + ph[1]) + 0.25 * Math.sin(5 * a + ph[2]));
+    p.setX(i, x * k);
+    p.setZ(i, z * k);
+    if (wave) p.setY(i, p.getY(i) + wave * Math.sin(4 * a + ph[1]) * (r / rMax) ** 3); // the edge ripples
+  }
+  return g;
+}
+
+// The poached egg's surface: a squashed dome. `phi` runs from 0 at the top,
+// round the side and under. Returns the point and its outward direction.
+const EGG = { a: 0.76, b: 0.44, y: 0.79 };
+function eggPoint(phi, theta, lift = 0) {
+  const r = EGG.a * Math.sin(phi);
+  const y = EGG.y + EGG.b * Math.cos(phi);
+  let nr = Math.sin(phi) / EGG.a;
+  let ny = Math.cos(phi) / EGG.b;
+  const n = Math.hypot(nr, ny);
+  nr /= n;
+  ny /= n;
+  const rr = r + nr * lift;
+  return {
+    pos: new THREE.Vector3(Math.cos(theta) * rr, y + ny * lift, Math.sin(theta) * rr),
+    normal: new THREE.Vector3(Math.cos(theta) * nr, ny, Math.sin(theta) * nr),
+  };
+}
+
+// Hollandaise poured over the egg: thick on top, running down the side in a
+// few drips. `reach` says how far down the sauce gets in each direction.
+function hollandaise(reach) {
+  const RINGS = 18;
+  const AROUND = 64;
+  const pos = [];
+  const uv = [];
+  const index = [];
+  for (let i = 0; i <= RINGS; i++) {
+    const s = i / RINGS;
+    for (let j = 0; j < AROUND; j++) {
+      const theta = (j / AROUND) * Math.PI * 2;
+      const thick = 0.012 + 0.058 * (1 - s ** 5); // a rounded edge where the sauce stops
+      const p = eggPoint(s * reach(theta), theta, thick).pos;
+      pos.push(p.x, p.y, p.z);
+      uv.push(j / AROUND, s);
     }
   }
-  // fork
-  const steel = mat(0xcfd3d6, 0.25, { metalness: 0.9 });
-  const fork = new THREE.Group();
-  fork.add(mesh(new THREE.BoxGeometry(0.16, 0.05, 2.4), steel, 0, 0.03, 0.6));
-  fork.add(mesh(new THREE.BoxGeometry(0.46, 0.05, 0.5), steel, 0, 0.03, -0.8));
-  for (const tx of [-0.18, -0.06, 0.06, 0.18]) fork.add(mesh(new THREE.BoxGeometry(0.06, 0.05, 0.9), steel, tx, 0.03, -1.45));
-  fork.position.set(3.1, 0, 0.3);
-  fork.rotation.y = 0.2;
-  g.add(fork);
+  for (let i = 0; i < RINGS; i++) {
+    for (let j = 0; j < AROUND; j++) {
+      const a = i * AROUND + j;
+      const b = i * AROUND + ((j + 1) % AROUND);
+      const c = a + AROUND;
+      const d = b + AROUND;
+      index.push(a, b, c, b, d, c);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(index);
+  g.computeVertexNormals();
+  return g;
+}
+
+// One eggs Benedict: toasted muffin half, a slice of ham, a poached egg,
+// hollandaise, chives and a dusting of paprika. Stands on y = 0.
+function benedict(seed) {
+  const g = new THREE.Group();
+  const rand = rng(seed);
+  const soft = (m) => { m.receiveShadow = false; return m; }; // rounded food shades better without shadow-map speckle
+  // muffin half
+  g.add(mesh(spun([[0, 0], [0.78, 0], [0.87, 0.04], [0.91, 0.12], [0.91, 0.23], [0.87, 0.31], [0.79, 0.345], [0, 0.35]], 40, 0.035, seed), mat(0xd6a868, 0.95), 0, 0, 0));
+  // its toasted edge
+  g.add(mesh(spun([[0.84, 0.29], [0.9, 0.315], [0.84, 0.352]], 40, 0.035, seed), mat(0xa9713a, 0.95), 0, 0, 0, false));
+  // ham, a little wider than the muffin, with a rippled edge
+  g.add(soft(mesh(spun([[0, 0.35], [0.9, 0.35], [1.0, 0.36], [1.03, 0.39], [1.0, 0.425], [0.9, 0.435], [0, 0.435]], 48, 0.05, seed + 1, 0.035), mat(0xd9838b, 0.55), 0, 0, 0)));
+  // poached egg
+  const egg = [[0, 0.44], [0.5, 0.44]];
+  for (let i = 0; i <= 16; i++) {
+    const phi = 2.25 * (1 - i / 16);
+    egg.push([EGG.a * Math.sin(phi), EGG.y + EGG.b * Math.cos(phi)]);
+  }
+  g.add(soft(mesh(spun(egg, 48, 0.012, seed + 2), mat(0xfdfaf2, 0.28), 0, 0, 0)));
+  // hollandaise, with three drips at different lengths
+  const drips = [0, 1, 2].map((k) => ({ at: k * 2.1 + rand() * 1.2, len: 0.55 + rand() * 0.5, width: 0.2 + rand() * 0.1 }));
+  const ph = rand() * 6.283;
+  const reach = (theta) => {
+    let v = 1.02 + 0.13 * Math.sin(3 * theta + ph) + 0.06 * Math.sin(7 * theta + ph * 2);
+    for (const d of drips) {
+      let da = Math.abs(theta - d.at) % (Math.PI * 2);
+      if (da > Math.PI) da = Math.PI * 2 - da;
+      v += d.len * Math.exp(-((da / d.width) ** 2));
+    }
+    return Math.min(v, 2.15);
+  };
+  g.add(soft(mesh(hollandaise(reach), mat(0xf6c62f, 0.26), 0, 0, 0)));
+  // chives and paprika, lying on the sauce
+  const up = new THREE.Vector3(0, 1, 0);
+  const sprinkle = (geometry, material, count, spread) => {
+    for (let k = 0; k < count; k++) {
+      const theta = rand() * Math.PI * 2;
+      const p = eggPoint(rand() * spread, theta, 0.078);
+      const m = mesh(geometry, material, p.pos.x, p.pos.y, p.pos.z, false);
+      m.receiveShadow = false;
+      m.quaternion.setFromUnitVectors(up, p.normal);
+      m.rotateY(rand() * Math.PI);
+      g.add(m);
+    }
+  };
+  sprinkle(new THREE.CylinderGeometry(0.019, 0.019, 0.15, 6).rotateZ(Math.PI / 2), mat(0x3f8f3a, 0.7), 11, 0.85);
+  sprinkle(new THREE.BoxGeometry(0.03, 0.008, 0.03), mat(0x9c3418, 0.8), 16, 0.95);
+  return g;
+}
+
+// Adds straight edges to a shape in short steps, so the result can be bent.
+function edge(shape, x0, y0, x1, y1, steps = 4) {
+  for (let i = 1; i <= steps; i++) shape.lineTo(x0 + ((x1 - x0) * i) / steps, y0 + ((y1 - y0) * i) / steps);
+}
+
+// Cuts a flat outline (drawn with its length along +y) out of sheet steel and
+// lays it down pointing away from the diner, lifted by `bend` along its length.
+function cutlery(shape, thickness, bend) {
+  const g = new THREE.ExtrudeGeometry(shape, { depth: thickness, bevelEnabled: true, bevelThickness: 0.011, bevelSize: 0.011, bevelSegments: 2, curveSegments: 10 });
+  g.rotateX(-Math.PI / 2); // length along -z, thickness up
+  const p = g.attributes.position;
+  const n = g.attributes.normal;
+  let low = Infinity;
+  for (let i = 0; i < p.count; i++) {
+    const l = -p.getZ(i);
+    const y = p.getY(i) + bend(l);
+    p.setY(i, y);
+    if (y < low) low = y;
+    // tilt the normal by the slope of the bend, so the flat faces stay smooth
+    const tilt = Math.atan((bend(l + 0.01) - bend(l - 0.01)) / 0.02);
+    const ny = n.getY(i);
+    const nz = n.getZ(i);
+    n.setY(i, ny * Math.cos(tilt) - nz * Math.sin(tilt));
+    n.setZ(i, ny * Math.sin(tilt) + nz * Math.cos(tilt));
+  }
+  g.translate(0, -low, 0);
+  return g;
+}
+
+function forkGeometry() {
+  const s = new THREE.Shape();
+  s.moveTo(0, 0);
+  s.quadraticCurveTo(0.17, 0, 0.17, 0.2); // rounded end of the handle
+  edge(s, 0.17, 0.2, 0.075, 1.95, 7); // handle, narrowing
+  edge(s, 0.075, 1.95, 0.07, 2.3, 2); // neck
+  s.quadraticCurveTo(0.08, 2.6, 0.25, 2.78); // shoulder
+  const tines = [[0.25, 0.15], [0.1167, 0.0167], [-0.0167, -0.1167], [-0.15, -0.25]];
+  tines.forEach(([right, left], i) => {
+    edge(s, right, i ? 2.9 : 2.78, right - 0.006, 3.6);
+    s.quadraticCurveTo((right + left) / 2, 3.74, left + 0.006, 3.6); // rounded tip
+    if (i < tines.length - 1) {
+      edge(s, left + 0.006, 3.6, left, 2.9);
+      s.quadraticCurveTo((left + tines[i + 1][0]) / 2, 2.83, tines[i + 1][0], 2.9); // bottom of the slot
+    }
+  });
+  edge(s, -0.244, 3.6, -0.25, 2.78);
+  s.quadraticCurveTo(-0.08, 2.6, -0.07, 2.3);
+  edge(s, -0.07, 2.3, -0.075, 1.95, 2);
+  edge(s, -0.075, 1.95, -0.17, 0.2, 7);
+  s.quadraticCurveTo(-0.17, 0, 0, 0);
+  // the handle arches a little; the tines dip, then curve up to their tips
+  return cutlery(s, 0.034, (l) => {
+    if (l < 2.3) return 0.1 * Math.sin(Math.PI * Math.max(0, l) / 2.3);
+    const u = (l - 2.3) / 1.4;
+    return 0.24 * u * u - 0.06 * Math.sin(Math.PI * Math.min(1, u));
+  });
+}
+
+function knifeGeometry() {
+  const s = new THREE.Shape();
+  s.moveTo(0, 0);
+  s.quadraticCurveTo(0.105, 0, 0.105, 0.16);
+  edge(s, 0.105, 0.16, 0.095, 1.7, 5); // handle
+  edge(s, 0.095, 1.7, 0.09, 3.5, 5); // the blade's back
+  s.quadraticCurveTo(0.085, 3.96, -0.03, 3.96); // tip
+  s.quadraticCurveTo(-0.2, 3.82, -0.2, 3.2); // belly of the cutting edge
+  edge(s, -0.2, 3.2, -0.185, 1.86, 4);
+  s.quadraticCurveTo(-0.175, 1.72, -0.105, 1.7);
+  edge(s, -0.105, 1.7, -0.105, 0.16, 5);
+  s.quadraticCurveTo(-0.105, 0, 0, 0);
+  return cutlery(s, 0.03, (l) => 0.03 * Math.sin((Math.PI * Math.min(Math.max(l, 0), 3.96)) / 3.96));
+}
+
+// Eggs Benedict for one: a plate with a blue band, two eggs, a few stray
+// chives, and a knife and fork either side.
+function eggsBenedict() {
+  const g = new THREE.Group();
+  const china = mat(0xf5f2ea, 0.24);
+  g.add(mesh(spun([
+    [0, 0], [1.45, 0], [1.5, 0.03], [1.52, 0.07], // foot
+    [2.0, 0.12], [2.5, 0.22], [2.62, 0.25], [2.645, 0.28], [2.6, 0.31], // underside and lip
+    [2.3, 0.27], [1.95, 0.21], [1.8, 0.16], [1.7, 0.13], [0, 0.13], // rim and well
+  ], 72), china, 0, 0, 0));
+  const band = mesh(new THREE.TorusGeometry(2.27, 0.034, 6, 72).rotateX(Math.PI / 2), mat(0x2774ae, 0.3), 0, 0.266, 0, false);
+  band.scale.y = 0.35;
+  g.add(band);
+  for (const [x, z, turn, seed] of [[-0.88, 0.2, 0.4, 31], [0.88, -0.24, 2.3, 57]]) {
+    const one = benedict(seed);
+    one.scale.setScalar(0.82);
+    one.position.set(x, 0.13, z);
+    one.rotation.y = turn;
+    g.add(one);
+  }
+  const rand = rng(77);
+  const chive = new THREE.CylinderGeometry(0.016, 0.016, 0.13, 6).rotateZ(Math.PI / 2);
+  for (let k = 0; k < 6; k++) {
+    const a = rand() * Math.PI * 2;
+    const r = 0.3 + rand() * 1.25;
+    const m = mesh(chive, mat(0x3f8f3a, 0.7), Math.cos(a) * r, 0.146, Math.sin(a) * r, false);
+    m.rotation.y = rand() * Math.PI;
+    if (Math.hypot(m.position.x + 0.88, m.position.z - 0.2) > 0.9 && Math.hypot(m.position.x - 0.88, m.position.z + 0.24) > 0.9) g.add(m);
+  }
+  const steel = new THREE.MeshStandardMaterial({ color: 0xe6e9ea, metalness: 0.85, roughness: 0.2, envMap: reflections, envMapIntensity: 0.9 });
+  const fork = mesh(forkGeometry(), steel, -3.2, 0, 1.75);
+  fork.rotation.y = 0.05;
+  const knife = mesh(knifeGeometry(), steel, 3.15, 0, 1.95);
+  knife.rotation.y = -0.04;
+  g.add(fork, knife);
   return g;
 }
 
@@ -386,10 +630,10 @@ function pokerHand() {
 
 function shuttlecock() {
   const body = new THREE.Group();
-  const cork = mesh(new THREE.SphereGeometry(0.26, 16, 12), mat(0xf4f1ea, 0.5), 0, 0, 0);
+  const cork = mesh(new THREE.SphereGeometry(0.26, 24, 16), mat(0xf4f1ea, 0.5), 0, 0, 0);
   const band = mesh(new THREE.CylinderGeometry(0.265, 0.265, 0.07, 16), mat(0x2774ae, 0.5), 0, 0.14, 0, false);
   const skirt = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.72, 0.24, 0.95, 16, 1, true),
+    new THREE.CylinderGeometry(0.72, 0.24, 0.95, 40, 1, true),
     new THREE.MeshStandardMaterial({ color: 0xfbfaf5, roughness: 0.7, side: THREE.DoubleSide }),
   );
   skirt.position.y = 0.62;
@@ -425,18 +669,29 @@ function raceCar() {
 
 function golfBalls() {
   const g = new THREE.Group();
-  const bowl = new THREE.Mesh(
-    new THREE.SphereGeometry(1.5, 28, 14, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2),
-    new THREE.MeshStandardMaterial({ color: 0x24170e, roughness: 0.5, side: THREE.DoubleSide }),
-  );
-  bowl.scale.y = 0.62;
-  bowl.position.y = 0.94;
-  bowl.castShadow = true;
-  g.add(bowl);
-  const ball = new THREE.SphereGeometry(0.4, 16, 12);
-  const white = mat(0xf7f6f1, 0.45);
-  for (const [x, y, z] of [[-0.41, 0.5, -0.41], [0.41, 0.5, -0.41], [-0.41, 0.5, 0.41], [0.41, 0.5, 0.41], [0, 1.075, 0]]) g.add(mesh(ball, white, x, y, z));
-  g.add(mesh(ball, white, -2.0, 0.4, 1.2));
+  // a turned wooden bowl with real thickness, standing on a foot
+  const profile = [[0, 0], [0.72, 0], [0.78, 0.03], [0.8, 0.09]];
+  for (let i = 1; i <= 10; i++) {
+    const u = (i / 10) * (Math.PI / 2);
+    profile.push([0.8 + 0.7 * Math.sin(u), 0.09 + 0.86 * (1 - Math.cos(u))]);
+  }
+  profile.push([1.495, 0.99], [1.455, 1.005], [1.42, 0.975]);
+  for (let i = 9; i >= 0; i--) {
+    const u = (i / 10) * (Math.PI / 2);
+    profile.push([0.74 + 0.68 * Math.sin(u), 0.16 + 0.81 * (1 - Math.cos(u))]);
+  }
+  profile.push([0, 0.16]);
+  g.add(mesh(spun(profile, 56), mat(0x2b1a0f, 0.42), 0, 0, 0));
+  const ball = new THREE.SphereGeometry(0.4, 28, 18);
+  const white = mat(0xf7f6f1, 0.42);
+  const add = (x, y, z) => {
+    const m = mesh(ball, white, x, y, z);
+    m.receiveShadow = false; // a small sphere only picks up speckle from the shadow map
+    g.add(m);
+  };
+  for (const [x, z] of [[-0.41, -0.41], [0.41, -0.41], [-0.41, 0.41], [0.41, 0.41]]) add(x, 0.56, z);
+  add(0, 1.11, 0);
+  add(-2.0, 0.4, 1.2);
   return g;
 }
 
@@ -454,16 +709,34 @@ function book(w, h, d, color) {
 function tableThings() {
   const g = new THREE.Group();
   const y = TABLE_TOP;
-  const put = (thing, x, z, ry = 0) => {
+  const feet = []; // where things touch the table, for the contact shadows
+  // `touches` lists the patches under a thing, in its own coordinates.
+  const put = (thing, x, z, ry = 0, touches = []) => {
     thing.position.set(x, y, z);
     thing.rotation.y = ry;
     g.add(thing);
+    const cos = Math.cos(ry);
+    const sin = Math.sin(ry);
+    for (const t of touches) {
+      const tx = t.x || 0;
+      const tz = t.z || 0;
+      feet.push({ x: x + tx * cos + tz * sin, z: z - tx * sin + tz * cos, rx: t.rx, rz: t.rz ?? t.rx, rect: Boolean(t.rect), rot: ry + (t.rot || 0), a: t.a ?? 0.55, blur: t.blur ?? 0.22 });
+    }
     return thing;
   };
+  const round = (rx, extra = {}) => ({ rx, ...extra });
+  const box = (rx, rz, extra = {}) => ({ rx, rz, rect: true, ...extra });
+
+  // the board itself
+  feet.push({ x: 0, z: 0, rx: 4.5, rz: 4.5, rect: true, rot: 0, a: 0.6, blur: 0.45 });
 
   // left of the board: breakfast, coffee, books with a model car on top
-  put(eggsBenedict(), -9.8, 4.4, 0.3);
-  put(mugOfCoffee(), -13.1, 0.3, 2.6);
+  put(eggsBenedict(), -9.8, 4.4, 0.3, [
+    round(1.6, { a: 0.6 }), round(2.5, { a: 0.3, blur: 0.5 }),
+    box(0.2, 1.8, { x: -3.2, z: -0.1, rot: 0.05, a: 0.4, blur: 0.12 }),
+    box(0.14, 1.95, { x: 3.13, z: 0, rot: -0.04, a: 0.4, blur: 0.12 }),
+  ]);
+  put(mugOfCoffee(), -13.1, 0.3, 2.6, [round(0.58, { a: 0.65, blur: 0.18 })]);
   const books = new THREE.Group();
   books.add(book(5.2, 0.7, 3.7, 0x0b2b47));
   const topBook = book(4.4, 0.56, 3.2, 0xd7a91a);
@@ -475,14 +748,22 @@ function tableThings() {
   car.position.set(-0.15, 0.7 + 0.56, -0.05);
   car.rotation.y = Math.PI / 2 - 0.25;
   books.add(car);
-  put(books, -10.6, -4.8, 0.18);
+  put(books, -10.6, -4.8, 0.18, [box(2.62, 1.87, { a: 0.6 })]);
 
   // right of the board: the clock, a poker hand, a shuttlecock, golf balls
-  put(chessClock(), 11.6, -7.0, -0.55);
-  put(pokerHand(), 10.6, 4.6, -0.2);
-  put(shuttlecock(), 5.6, 8.3, 0.7);
-  put(golfBalls(), 12.6, 0.2, 0.6);
+  put(chessClock(), 11.6, -7.0, -0.55, [box(2.3, 0.85, { a: 0.6 })]);
+  put(pokerHand(), 10.6, 4.6, -0.2, [
+    round(0.58, { a: 0.65, blur: 0.16 }), round(0.58, { x: -0.25, z: 1.45, a: 0.65, blur: 0.16 }),
+    round(0.56, { x: 1.5, z: 0.5, a: 0.5, blur: 0.1 }), round(0.56, { x: 0.95, z: -1.15, a: 0.5, blur: 0.1 }),
+    box(0.86, 1.23, { x: -3.5, z: 0.5, rot: 0.32, a: 0.38, blur: 0.09 }), box(0.86, 1.23, { x: -2.05, z: 0.25, rot: 0.02, a: 0.38, blur: 0.09 }),
+  ]);
+  put(shuttlecock(), 5.6, 8.3, 0.7, [round(0.2, { a: 0.6, blur: 0.1 }), { x: 0.75, rx: 0.5, rz: 0.55, a: 0.3, blur: 0.25 }]);
+  put(golfBalls(), 12.6, 0.2, 0.6, [
+    round(0.8, { a: 0.7, blur: 0.18 }), round(1.4, { a: 0.3, blur: 0.5 }),
+    round(0.2, { x: -2.0, z: 1.2, a: 0.7, blur: 0.1 }), round(0.36, { x: -2.0, z: 1.2, a: 0.25, blur: 0.25 }),
+  ]);
 
+  g.add(contactShadows(feet));
   return g;
 }
 
@@ -683,9 +964,7 @@ function banner() {
   // Its shadow on the cushion behind: a soft dark patch a little larger than the cloth.
   const shadowMap = canvasTexture(256, 256, (c, w, h) => {
     c.clearRect(0, 0, w, h);
-    c.filter = 'blur(14px)';
-    c.fillStyle = '#000';
-    c.fillRect(34, 20, w - 68, h - 54);
+    softShadow(c, 28, 1, (p) => p.rect(34, 20, w - 68, h - 54));
   });
   const shadowH = DROP + 0.9;
   const shadow = new THREE.Mesh(
@@ -929,8 +1208,9 @@ function framedArt(variant, w, h) {
 
 // ---------- the room ----------
 
-export function buildRoom({ lite: isLite = false } = {}) {
+export function buildRoom({ lite: isLite = false, reflections: env = null } = {}) {
   lite = isLite;
+  reflections = env;
   const room = new THREE.Group();
   const { left, right, back, front, height } = ROOM;
   const width = right - left;

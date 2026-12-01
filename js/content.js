@@ -8,7 +8,7 @@
 //   tag / conf  : the detection label drawn over the piece
 //   teaser      : the line shown in the pop-up (falls back to `meta`)
 //   media       : screenshots (and one clip) shown in the section; click to enlarge
-//   showcase    : a speech bubble over this piece when the page first loads (one piece only)
+//   showcase    : the callout on this piece when the page first loads (one piece only)
 //   cta         : a main button at the top of the section
 //   group       : heading it sits under in the index and on the plain page
 
@@ -123,8 +123,8 @@ export const pieces = [
     side: 'black', from: 'd8',
     group: 'Projects', tag: 'mychessprep.com', conf: 0.99,
     title: 'mychessprep.com',
-    // The speech bubble shown over this piece when the page first loads.
-    showcase: { title: 'Start here', text: 'mychessprep.com is my live chess site. Over 200 visitors in its first days.' },
+    // The callout shown on this piece when the page first loads.
+    showcase: { title: 'Start here', text: 'My live chess site. 200+ visitors in its first days.' },
     teaser: 'My live chess site: an opening course built from your own games',
     meta: 'A chess opening course built from your own games, with every move in plain words',
     note: 'Live on its own domain, with over 200 unique visitors in its first days',

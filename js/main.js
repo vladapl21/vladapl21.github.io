@@ -295,6 +295,26 @@ window.addEventListener('keydown', (e) => {
   if (e.key === 'ArrowLeft') go(ordered[(i - 1 + ordered.length) % ordered.length].id);
 });
 
+// ---------- loading screen ----------
+
+const loader = $('#loader');
+// Moves the loading screen on: the bar, the detector's confidence, the status line.
+function loaderStep(value, text) {
+  if (!loader || !loader.isConnected || loader.dataset.done) return;
+  $('#loader-fill').style.transform = `scaleX(${value})`;
+  $('#loader-conf').textContent = value.toFixed(2);
+  $('#loader-status').textContent = text;
+}
+function loaderDone() {
+  if (!loader || !loader.isConnected || loader.dataset.done) return;
+  loaderStep(0.97, 'Locked on');
+  loader.dataset.done = '1';
+  loader.classList.add('is-done');
+  setTimeout(() => loader.remove(), 1100);
+}
+// Gives the browser a chance to draw before a long piece of work.
+const nextPaint = () => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
+
 // ---------- start ----------
 
 buildIndex();
@@ -302,8 +322,14 @@ $('#name').textContent = person.name;
 $('#year').textContent = new Date().getFullYear();
 $('#tracked').textContent = `${pieces.length} pieces tracked`;
 
+loaderStep(0.3, 'Setting up the pieces');
 try {
   const { createBoard } = await import('./board.js');
+  loaderStep(0.55, 'Building the room');
+  await nextPaint();
+  // The loading screen always gets long enough to play its entrance.
+  const shown = performance.now() - (window.__t0 || 0);
+  const hold = new Promise((resolve) => setTimeout(resolve, Math.max(0, (reducedMotion ? 300 : 1500) - shown)));
   board = createBoard({
     canvas: $('#scene'),
     overlay: $('#overlay'),
@@ -320,15 +346,19 @@ try {
       }
       return anchorAt;
     },
+    hold,
+    onReady: loaderDone,
     onSelect: (id) => go(id),
     onHover: (id) => setHover(id),
     onFps: (fps) => { $('#fps').textContent = `${fps} fps`; },
   });
+  loaderStep(0.8, 'Lighting the lamp');
   document.body.classList.add('has-board');
 } catch (err) {
   // No WebGL (or the 3D code failed to load): the plain page has everything.
   console.warn('3D board unavailable, showing the plain page.', err);
   document.body.classList.add('no-board');
+  loaderDone();
 }
 
 route();

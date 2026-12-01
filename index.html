@@ -23,8 +23,50 @@
   <link rel="modulepreload" href="js/room.js">
   <link rel="modulepreload" href="js/pieces.js">
   <link rel="stylesheet" href="css/site.css">
+  <noscript><style>#loader { display: none; }</style></noscript>
 </head>
 <body data-mode="board">
+  <!-- Loading screen: the detector locking on to the name while the 3D scene is built. -->
+  <div id="loader" role="status" aria-label="Loading">
+    <svg class="loader-floor" viewBox="0 0 1600 500" preserveAspectRatio="xMidYMax slice" aria-hidden="true"></svg>
+    <div class="loader-stage" aria-hidden="true">
+      <div class="loader-box">
+        <span class="det-tag loader-tag"><b>vlad</b> <i id="loader-conf">0.08</i></span>
+        <span class="loader-scan"></span>
+        <p class="loader-name"><span>Vlad</span><span>Plyushchenko</span></p>
+      </div>
+      <div class="loader-bar"><span id="loader-fill"></span></div>
+      <p class="loader-status" id="loader-status">Finding the board</p>
+    </div>
+  </div>
+  <script>
+    // Draws the chequered floor running to the horizon. The timer at the end is
+    // a last resort so the loading screen can never get stuck.
+    (function () {
+      window.__t0 = performance.now();
+      // Three and a half tiles across the front row on a phone, up to seven on a wide screen.
+      var seen = Math.min(1600, (500 * innerWidth) / (innerHeight * 0.46));
+      var W = seen / Math.max(3.5, Math.min(7, innerWidth / 220));
+      var near = 2.6; // how far away the front row starts
+      var d = '';
+      for (var i = 0; i < 18; i++) {
+        var z0 = near + i;
+        var z1 = z0 + 1;
+        var y0 = ((500 * near) / z0).toFixed(1);
+        var y1 = ((500 * near) / z1).toFixed(1);
+        var w0 = (W * near) / z0;
+        var w1 = (W * near) / z1;
+        var n = Math.ceil(seen / 2 / w1) + 1;
+        for (var c = -n; c < n; c++) {
+          if ((c + i) & 1) continue;
+          d += 'M' + (800 + c * w0).toFixed(1) + ' ' + y0 + 'L' + (800 + (c + 1) * w0).toFixed(1) + ' ' + y0 +
+            'L' + (800 + (c + 1) * w1).toFixed(1) + ' ' + y1 + 'L' + (800 + c * w1).toFixed(1) + ' ' + y1 + 'Z';
+        }
+      }
+      document.querySelector('.loader-floor').innerHTML = '<path d="' + d + '"/>';
+      setTimeout(function () { var l = document.getElementById('loader'); if (l) l.remove(); }, 45000);
+    })();
+  </script>
   <canvas id="scene" aria-hidden="true"></canvas>
   <div id="overlay" aria-hidden="true"></div>
   <div class="scrim" aria-hidden="true"></div>
@@ -84,6 +126,6 @@
     </div>
   </noscript>
 
-  <script type="module" src="js/main.js"></script>
+  <script type="module" src="js/main.js" onerror="var l = document.getElementById('loader'); if (l) l.remove();"></script>
 </body>
 </html>

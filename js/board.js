@@ -19,9 +19,9 @@ const KNIGHT_TURN = Math.PI / 4;
 const MOBILE = 1000; // below this width the panel is a bottom sheet
 const IDLE_RETURN = 7000; // ms without touching the camera before it goes home
 const POPUP_EVERY = 2800; // ms between pop-ups while nobody is interacting
-const SHOWCASE_FOR = 30000; // ms the opening speech bubble stays if nothing is opened
+const SHOWCASE_FOR = 30000; // ms the opening callout stays if nothing is opened
 
-export function createBoard({ canvas, overlay, pieces, opening, reducedMotion, insets: firstInsets, anchor, onSelect, onHover, onFps }) {
+export function createBoard({ canvas, overlay, pieces, opening, reducedMotion, insets: firstInsets, anchor, hold, onReady, onSelect, onHover, onFps }) {
   // Phones and tablets get a lighter version of the scene: lower resolution,
   // a smaller shadow map, simpler materials and fewer facets on the pieces.
   const lite = window.matchMedia('(pointer: coarse)').matches || Math.min(window.innerWidth, window.innerHeight) < 700;
@@ -81,7 +81,7 @@ export function createBoard({ canvas, overlay, pieces, opening, reducedMotion, i
   scene.add(key, key.target);
   scene.add(new THREE.HemisphereLight(0x9fc4ea, 0x2a2018, 0.11));
 
-  scene.add(buildRoom({ lite }));
+  scene.add(buildRoom({ lite, reflections }));
   scene.add(buildBoard(renderer, reflections, lite));
 
   // ---- pieces: all 32, some of which carry a section ----
@@ -140,14 +140,23 @@ export function createBoard({ canvas, overlay, pieces, opening, reducedMotion, i
   const selectMarker = makeMarker();
 
   // ---- detection boxes ----
-  let showcase = null; // the speech bubble over the featured piece, shown once at the start
+  let showcase = null; // the callout on the featured piece, shown once at the start
   for (const man of tracked) {
     const p = man.section;
     if (p.showcase && !showcase) {
+      // A detection label opened out: the gold tag, a dark panel of text, and
+      // a gold line running back to the piece's box.
       const el = document.createElement('div');
-      el.className = 'bubble';
-      const inner = document.createElement('div');
-      inner.className = 'bubble-in';
+      el.className = 'callout';
+      const tag = document.createElement('span');
+      tag.className = 'det-tag';
+      const name = document.createElement('b');
+      name.textContent = p.tag;
+      const conf = document.createElement('i');
+      conf.textContent = p.conf.toFixed(2);
+      tag.append(name, ' ', conf);
+      const body = document.createElement('div');
+      body.className = 'callout-body';
       const title = document.createElement('b');
       title.textContent = p.showcase.title;
       const text = document.createElement('span');
@@ -155,11 +164,15 @@ export function createBoard({ canvas, overlay, pieces, opening, reducedMotion, i
       const hint = document.createElement('i');
       const tap = window.matchMedia('(hover: none)').matches;
       hint.textContent = `${tap ? 'Tap' : 'Click'} the ${man.type} to open it`;
-      inner.append(title, text, hint);
-      el.append(inner);
+      body.append(title, text, hint);
+      el.append(tag, body);
       el.addEventListener('click', () => onSelect(man.id));
-      overlay.append(el);
-      showcase = { man, el, active: false, done: false, startAt: Infinity, until: 0, w: null, h: 0, drawn: {} };
+      const line = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      line.setAttribute('class', 'callout-line');
+      const path = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
+      line.append(path);
+      overlay.append(line, el);
+      showcase = { man, el, line, path, conf, active: false, done: false, startAt: Infinity, until: 0, w: null, h: 0, drawn: {} };
     }
     const el = document.createElement('div');
     el.className = 'det';
@@ -384,7 +397,7 @@ export function createBoard({ canvas, overlay, pieces, opening, reducedMotion, i
   function select(id) {
     if (id === selected) return;
     settle();
-    if (id) endShowcase(); // the visitor has found the pieces; the bubble's job is done
+    if (id) endShowcase(); // the visitor has found the pieces; the callout's job is done
     const prev = byId.get(selected);
     if (prev) {
       const turn = Math.PI * 2;
@@ -425,9 +438,9 @@ export function createBoard({ canvas, overlay, pieces, opening, reducedMotion, i
     refresh();
   }
 
-  // The speech bubble: it appears once the intro has finished, pulses over the
-  // featured piece, and goes for good as soon as any section is opened (or
-  // after SHOWCASE_FOR). The idle pop-ups wait until it has gone.
+  // The opening callout: it appears once the intro has finished, while its
+  // piece's box pulses, and goes for good as soon as any section is opened
+  // (or after SHOWCASE_FOR). The idle pop-ups wait until it has gone.
   function stepShowcase() {
     const s = showcase;
     if (!s || s.done) return;
@@ -437,6 +450,7 @@ export function createBoard({ canvas, overlay, pieces, opening, reducedMotion, i
       s.until = clock + SHOWCASE_FOR;
       s.w = null;
       s.el.classList.add('is-on');
+      s.line.classList.add('is-on');
       s.man.el.classList.add('is-showcase');
       refresh();
       tween({ duration: 560, ease: (t) => t, piece: true, update: (k) => { if (s.man.id !== selected) s.man.group.position.y = Math.sin(Math.PI * k) * 0.34; } });
@@ -450,6 +464,7 @@ export function createBoard({ canvas, overlay, pieces, opening, reducedMotion, i
     s.done = true;
     s.active = false;
     s.el.classList.remove('is-on');
+    s.line.classList.remove('is-on');
     s.man.el.classList.remove('is-showcase');
     nextPopup = performance.now() + 1500;
     refresh();
@@ -567,7 +582,7 @@ export function createBoard({ canvas, overlay, pieces, opening, reducedMotion, i
     live = true;
     overlay.classList.add('is-live');
     nextPopup = performance.now() + 3000;
-    // the bubble comes in once the detection sweep has passed
+    // the callout comes in once the detection sweep has passed
     if (showcase) showcase.startAt = clock + (playIntro && !skipIntro ? 2400 : 500);
   }
 
@@ -655,19 +670,31 @@ export function createBoard({ canvas, overlay, pieces, opening, reducedMotion, i
       }
     }
     if (showcase && showcase.active) {
-      // The bubble sits above its piece, kept on screen, with its tail on the piece.
+      // The callout stands up and to the right of its piece, joined to the
+      // box by a line with one bend. Where there is no room on the right
+      // (phones), it stands straight above instead.
       const s = showcase;
       const b = s.man.rect;
       if (s.w == null) { s.w = s.el.offsetWidth; s.h = s.el.offsetHeight; }
-      const cx = b.x + b.w / 2;
-      const left = Math.round(Math.max(8, Math.min(width - 8 - s.w, cx - s.w / 2)));
-      const top = Math.round(Math.max(8, b.y - s.h - 16));
-      const tail = Math.round(Math.max(18, Math.min(s.w - 18, cx - left)));
-      if (left !== s.drawn.left || top !== s.drawn.top) {
-        s.el.style.transform = `translate3d(${left}px, ${top}px, 0)`;
-        s.drawn.left = left; s.drawn.top = top;
+      let left;
+      let bottom;
+      let points;
+      const right = b.x + b.w;
+      if (right + 50 + s.w <= width - 8 && b.y - 36 - s.h >= 8) {
+        left = Math.round(right + 50);
+        bottom = Math.round(b.y - 36);
+        points = `${right.toFixed(0)},${b.y.toFixed(0)} ${(right + 36).toFixed(0)},${bottom} ${left},${bottom}`;
+      } else {
+        const cx = b.x + b.w / 2;
+        left = Math.round(Math.max(8, Math.min(width - 8 - s.w, cx - s.w / 2)));
+        bottom = Math.round(Math.max(8 + s.h, b.y - 26));
+        points = `${cx.toFixed(0)},${b.y.toFixed(0)} ${cx.toFixed(0)},${bottom}`;
       }
-      if (tail !== s.drawn.tail) { s.el.style.setProperty('--tail', `${tail}px`); s.drawn.tail = tail; }
+      if (left !== s.drawn.left || bottom !== s.drawn.bottom) {
+        s.el.style.transform = `translate3d(${left}px, ${bottom - s.h}px, 0)`;
+        s.drawn.left = left; s.drawn.bottom = bottom;
+      }
+      if (points !== s.drawn.points) { s.path.setAttribute('points', points); s.drawn.points = points; }
     }
     const sel = byId.get(selected);
     const a = sel && anchor ? anchor() : null;
@@ -699,6 +726,7 @@ export function createBoard({ canvas, overlay, pieces, opening, reducedMotion, i
       const v = Math.min(0.99, Math.max(0.8, m.section.conf + (Math.random() - 0.5) * 0.03));
       m.confEl.textContent = v.toFixed(2);
     }
+    if (showcase && showcase.active) showcase.conf.textContent = Math.min(0.99, showcase.man.section.conf - Math.random() * 0.02).toFixed(2);
   }
 
   let active = true;
@@ -806,11 +834,13 @@ export function createBoard({ canvas, overlay, pieces, opening, reducedMotion, i
     last = performance.now();
     fpsAt = last;
     canvas.classList.add('is-ready');
+    if (onReady) onReady();
     requestAnimationFrame(frame);
   };
   const compiled = renderer.compileAsync ? renderer.compileAsync(scene, camera) : Promise.resolve();
-  Promise.race([compiled, new Promise((resolve) => setTimeout(resolve, 4000))])
-    .catch(() => {})
+  const uploaded = Promise.race([compiled, new Promise((resolve) => setTimeout(resolve, 4000))]).catch(() => {});
+  // `hold` lets the page keep its loading screen up for a minimum time.
+  Promise.all([uploaded, hold])
     .then(() => {
       renderer.render(scene, camera);
       requestAnimationFrame(begin);
