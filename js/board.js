@@ -19,6 +19,7 @@ const KNIGHT_TURN = Math.PI / 4;
 const MOBILE = 1000; // below this width the panel is a bottom sheet
 const IDLE_RETURN = 7000; // ms without touching the camera before it goes home
 const POPUP_EVERY = 2800; // ms between pop-ups while nobody is interacting
+const SHOWCASE_FOR = 30000; // ms the opening speech bubble stays if nothing is opened
 
 export function createBoard({ canvas, overlay, pieces, opening, reducedMotion, insets: firstInsets, anchor, onSelect, onHover, onFps }) {
   // Phones and tablets get a lighter version of the scene: lower resolution,
@@ -139,8 +140,27 @@ export function createBoard({ canvas, overlay, pieces, opening, reducedMotion, i
   const selectMarker = makeMarker();
 
   // ---- detection boxes ----
+  let showcase = null; // the speech bubble over the featured piece, shown once at the start
   for (const man of tracked) {
     const p = man.section;
+    if (p.showcase && !showcase) {
+      const el = document.createElement('div');
+      el.className = 'bubble';
+      const inner = document.createElement('div');
+      inner.className = 'bubble-in';
+      const title = document.createElement('b');
+      title.textContent = p.showcase.title;
+      const text = document.createElement('span');
+      text.textContent = p.showcase.text;
+      const hint = document.createElement('i');
+      const tap = window.matchMedia('(hover: none)').matches;
+      hint.textContent = `${tap ? 'Tap' : 'Click'} the ${man.type} to open it`;
+      inner.append(title, text, hint);
+      el.append(inner);
+      el.addEventListener('click', () => onSelect(man.id));
+      overlay.append(el);
+      showcase = { man, el, active: false, done: false, startAt: Infinity, until: 0, w: null, h: 0, drawn: {} };
+    }
     const el = document.createElement('div');
     el.className = 'det';
     const label = document.createElement('span');
@@ -331,6 +351,7 @@ export function createBoard({ canvas, overlay, pieces, opening, reducedMotion, i
     camera.aspect = width / height;
     camera.updateProjectionMatrix();
     for (const m of tracked) m.labelW = null;
+    if (showcase) showcase.w = null;
     if (flying) return;
     const pose = selected ? focusPose(byId.get(selected)) : touched ? null : homePose();
     if (pose) {
@@ -342,7 +363,7 @@ export function createBoard({ canvas, overlay, pieces, opening, reducedMotion, i
 
   // ---- selection, hover, pop-ups ----
   function refresh() {
-    const hot = hovered || popup;
+    const hot = hovered || popup || (showcase && showcase.active ? showcase.man.id : null);
     for (const m of tracked) {
       const k = m.side === 'black' ? 0.3 : 1; // gold reads much stronger on the dark pieces
       m.glowTo = (m.id === selected ? 0.18 : m.id === hot ? 0.09 : 0) * k;
@@ -363,6 +384,7 @@ export function createBoard({ canvas, overlay, pieces, opening, reducedMotion, i
   function select(id) {
     if (id === selected) return;
     settle();
+    if (id) endShowcase(); // the visitor has found the pieces; the bubble's job is done
     const prev = byId.get(selected);
     if (prev) {
       const turn = Math.PI * 2;
@@ -403,6 +425,36 @@ export function createBoard({ canvas, overlay, pieces, opening, reducedMotion, i
     refresh();
   }
 
+  // The speech bubble: it appears once the intro has finished, pulses over the
+  // featured piece, and goes for good as soon as any section is opened (or
+  // after SHOWCASE_FOR). The idle pop-ups wait until it has gone.
+  function stepShowcase() {
+    const s = showcase;
+    if (!s || s.done) return;
+    if (!s.active) {
+      if (!live || selected || clock < s.startAt) return;
+      s.active = true;
+      s.until = clock + SHOWCASE_FOR;
+      s.w = null;
+      s.el.classList.add('is-on');
+      s.man.el.classList.add('is-showcase');
+      refresh();
+      tween({ duration: 560, ease: (t) => t, piece: true, update: (k) => { if (s.man.id !== selected) s.man.group.position.y = Math.sin(Math.PI * k) * 0.34; } });
+    } else if (clock >= s.until) {
+      endShowcase();
+    }
+  }
+  function endShowcase() {
+    const s = showcase;
+    if (!s || s.done) return;
+    s.done = true;
+    s.active = false;
+    s.el.classList.remove('is-on');
+    s.man.el.classList.remove('is-showcase');
+    nextPopup = performance.now() + 1500;
+    refresh();
+  }
+
   // While nobody is interacting, show one section's label at a time and give
   // its piece a small hop, so it is obvious the pieces can be opened.
   const whiteIds = tracked.filter((m) => m.side === 'white').map((m) => m.id);
@@ -412,9 +464,11 @@ export function createBoard({ canvas, overlay, pieces, opening, reducedMotion, i
     if (whiteIds[i]) popupOrder.push(whiteIds[i]);
     if (blackIds[i]) popupOrder.push(blackIds[i]);
   }
+  // the featured piece leads the cycle
+  if (showcase) popupOrder.unshift(...popupOrder.splice(popupOrder.indexOf(showcase.man.id), 1));
   let popupIndex = 0;
   function stepPopups(now) {
-    if (!live || selected || hovered || holding || flying) {
+    if (!live || selected || hovered || holding || flying || (showcase && !showcase.done)) {
       if (popup) { popup = null; refresh(); }
       if (nextPopup < now + 1200) nextPopup = now + 1200;
       return;
@@ -513,6 +567,8 @@ export function createBoard({ canvas, overlay, pieces, opening, reducedMotion, i
     live = true;
     overlay.classList.add('is-live');
     nextPopup = performance.now() + 3000;
+    // the bubble comes in once the detection sweep has passed
+    if (showcase) showcase.startAt = clock + (playIntro && !skipIntro ? 2400 : 500);
   }
 
   function scan() {
@@ -598,6 +654,21 @@ export function createBoard({ canvas, overlay, pieces, opening, reducedMotion, i
         if (dx !== d.dx) { m.labelEl.style.transform = `translateX(${dx}px)`; d.dx = dx; }
       }
     }
+    if (showcase && showcase.active) {
+      // The bubble sits above its piece, kept on screen, with its tail on the piece.
+      const s = showcase;
+      const b = s.man.rect;
+      if (s.w == null) { s.w = s.el.offsetWidth; s.h = s.el.offsetHeight; }
+      const cx = b.x + b.w / 2;
+      const left = Math.round(Math.max(8, Math.min(width - 8 - s.w, cx - s.w / 2)));
+      const top = Math.round(Math.max(8, b.y - s.h - 16));
+      const tail = Math.round(Math.max(18, Math.min(s.w - 18, cx - left)));
+      if (left !== s.drawn.left || top !== s.drawn.top) {
+        s.el.style.transform = `translate3d(${left}px, ${top}px, 0)`;
+        s.drawn.left = left; s.drawn.top = top;
+      }
+      if (tail !== s.drawn.tail) { s.el.style.setProperty('--tail', `${tail}px`); s.drawn.tail = tail; }
+    }
     const sel = byId.get(selected);
     const a = sel && anchor ? anchor() : null;
     if (a) {
@@ -659,7 +730,14 @@ export function createBoard({ canvas, overlay, pieces, opening, reducedMotion, i
       controls.update(dt); // timed, so the drift is the same speed on every screen
     }
 
+    stepShowcase();
     stepPopups(now);
+    if (showcase && showcase.active && !hovered) {
+      // the featured piece and its square breathe in gold
+      const beat = reducedMotion ? 0.6 : 0.5 + 0.5 * Math.sin(clock / 380);
+      hoverMarker.userData.to = 0.14 + 0.3 * beat;
+      showcase.man.glowTo = 0.015 + 0.05 * beat;
+    }
 
     const sel = byId.get(selected);
     if (sel && !reducedMotion) {

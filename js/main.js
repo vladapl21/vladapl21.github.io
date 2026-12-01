@@ -27,6 +27,7 @@ const GLYPH = {
 const pieceOf = (p) => startPosition[p.from];
 const glyph = (p) => `${GLYPH[pieceOf(p).side][pieceOf(p).type]}\uFE0E`;
 const byId = new Map(pieces.map((p) => [p.id, p]));
+for (const p of pieces) for (const alias of p.aliases || []) byId.set(alias, p);
 const ordered = groups.flatMap((g) => pieces.filter((p) => p.group === g));
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const isMobile = () => window.innerWidth < 1000;
@@ -88,6 +89,7 @@ function contentBlocks(p) {
   const line = whenWhere(p);
   if (line) out.push(line);
   if (p.note) out.push(el('p', { class: 'note', text: p.note }));
+  if (p.cta) out.push(el('p', {}, el('a', { class: 'button button-main', href: p.cta.href, text: p.cta.label, ...external(p.cta.href) })));
   for (const text of p.body || []) out.push(el('p', { text }));
   const media = mediaBlock(p);
   if (media) out.push(media);
@@ -113,7 +115,7 @@ function buildIndex() {
       el('div', { class: 'group' },
         el('h2', { text: g }),
         el('ul', {}, pieces.filter((p) => p.group === g).map((p) =>
-          el('li', {},
+          el('li', { class: p.showcase ? 'is-featured' : null },
             el('a', {
               href: `#${p.id}`,
               'data-id': p.id,
@@ -265,7 +267,7 @@ function route({ focus = false } = {}) {
   const hash = decodeURIComponent(location.hash.slice(1));
   if (!board || hash === 'plain' || hash.startsWith('plain-')) {
     setMode('plain');
-    const target = hash.startsWith('plain-') ? document.getElementById(hash) : byId.has(hash) ? document.getElementById(`plain-${hash}`) : null;
+    const target = hash.startsWith('plain-') ? document.getElementById(hash) : byId.has(hash) ? document.getElementById(`plain-${byId.get(hash).id}`) : null;
     if (target) target.scrollIntoView();
     else window.scrollTo(0, 0);
     return;

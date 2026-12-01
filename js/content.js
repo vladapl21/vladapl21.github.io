@@ -8,6 +8,8 @@
 //   tag / conf  : the detection label drawn over the piece
 //   teaser      : the line shown in the pop-up (falls back to `meta`)
 //   media       : screenshots (and one clip) shown in the section; click to enlarge
+//   showcase    : a speech bubble over this piece when the page first loads (one piece only)
+//   cta         : a main button at the top of the section
 //   group       : heading it sits under in the index and on the plain page
 
 export const person = {
@@ -116,37 +118,44 @@ export const pieces = [
   },
 
   {
-    id: 'playbook',
+    id: 'mychessprep',
+    aliases: ['playbook'], // older links to #playbook still open this section
     side: 'black', from: 'd8',
-    group: 'Projects', tag: 'Opening Playbook', conf: 0.99,
-    title: 'The Opening Playbook',
-    teaser: 'A chess opening course built from your own games',
+    group: 'Projects', tag: 'mychessprep.com', conf: 0.99,
+    title: 'mychessprep.com',
+    // The speech bubble shown over this piece when the page first loads.
+    showcase: { title: 'Start here', text: 'mychessprep.com is my live chess site. Over 200 visitors in its first days.' },
+    teaser: 'My live chess site: an opening course built from your own games',
     meta: 'A chess opening course built from your own games, with every move in plain words',
-    stack: 'JavaScript, Python, NumPy, python-chess, Stockfish, Maia, WebAssembly, Supabase, Playwright',
+    note: 'Live on its own domain, with over 200 unique visitors in its first days',
+    cta: { label: 'Open mychessprep.com', href: 'https://mychessprep.com/' },
+    stack: 'JavaScript, Python, NumPy, python-chess, Stockfish, Maia, WebAssembly, Supabase, Cloudflare, Playwright',
     body: [
-      'The app reads a player’s chess.com or Lichess games, works out which openings they play and where they leave the book, and turns that into a course. Units come in the order their games need them. Each line is learned by playing it, drilled from memory, then practised against an opponent who answers the way club players do.',
-      'It began as my own course, written by hand from 149 of my blitz games. The same thing is now built for anyone who connects an account.',
+      'mychessprep reads a player’s chess.com or Lichess games, works out which openings they play and where they leave their book, and turns that into a course. Units come in the order their games need them. Each line is learned by playing it, drilled from memory, then practised against an opponent who answers the way club players do.',
+      'It began as my own course, written by hand from 149 of my blitz games. It is now a public site: anyone can make an account, connect their games and get a course of their own. Their games are read in the browser by rules and counting, with no language model and no engine.',
     ],
     media: [
-      { type: 'video', src: 'img/projects/playbook-demo.mp4', poster: 'img/projects/playbook-demo.webp', w: 960, h: 480, alt: 'Stepping through a lesson: each move is played on the board and explained beside it', caption: 'Stepping through a lesson. Every move is explained in words, with the opening’s real name above it.' },
-      { src: 'img/projects/playbook-lesson.webp', w: 1400, h: 875, alt: 'A lesson on the Fried Liver Attack at the knight sacrifice, with the key move marked on the board', caption: 'A lesson at its key move' },
-      { src: 'img/projects/playbook-course.webp', w: 1400, h: 941, alt: 'The Course page, showing the current unit and the path of units', caption: 'The course, ordered by your games' },
-      { src: 'img/projects/playbook-sandbox.webp', w: 1400, h: 1032, alt: 'A Sandbox game report with the engine’s best moves listed', caption: 'A practice game and its report' },
-      { src: 'img/projects/playbook-engine.webp', w: 1400, h: 1006, alt: 'The explore board with the engine’s arrows and its moves described in words', caption: 'Stockfish in the browser, in words' },
-      { src: 'img/projects/playbook-findings.webp', w: 1280, h: 1298, alt: 'A summary of what a player’s games say: rating, record, openings and where they leave the book', caption: 'What a new player’s games say' },
-      { src: 'img/projects/playbook-phones.webp', w: 1400, h: 984, alt: 'Three phone screens of the app: chapters, a lesson and an at-a-glance grid', caption: 'On a phone' },
+      { type: 'video', src: 'img/projects/mychessprep-demo.mp4', poster: 'img/projects/mychessprep-demo.webp', w: 960, h: 480, alt: 'Stepping through a lesson: each move is played on the board and explained beside it', caption: 'Stepping through a lesson. Every move is explained in words, with the opening’s real name above it.' },
+      { src: 'img/projects/mychessprep-welcome.webp', w: 1280, h: 900, alt: 'The welcome screen: Your opening course, built from your own games, with a Connect your account button', caption: 'What a new visitor sees' },
+      { src: 'img/projects/mychessprep-lesson.webp', w: 1400, h: 875, alt: 'A lesson on the Fried Liver Attack at the knight sacrifice, with the key move marked on the board', caption: 'A lesson at its key move' },
+      { src: 'img/projects/mychessprep-findings.webp', w: 1280, h: 954, alt: 'A summary of what a player’s games say: games read, rating, record, and where they leave the book', caption: 'What a new player’s games say' },
+      { src: 'img/projects/mychessprep-course.webp', w: 1400, h: 941, alt: 'The Course page, showing the current unit and the path of units', caption: 'The course, ordered by your games' },
+      { src: 'img/projects/mychessprep-engine.webp', w: 1400, h: 1006, alt: 'The explore board with the engine’s arrows and its moves described in words', caption: 'Stockfish in the browser, in words' },
+      { src: 'img/projects/mychessprep-endings.webp', w: 1400, h: 1050, alt: 'The Endings tab: a king and pawn ending on the board beside the kinds of ending to pick from', caption: 'Endings, at your level' },
+      { src: 'img/projects/mychessprep-phones.webp', w: 1400, h: 984, wide: true, alt: 'Three phone screens of the app: today’s drill, a lesson and an at-a-glance grid of openings', caption: 'On a phone, where it installs as an app' },
     ],
     bullets: [
-      'Two repertoire books, eight chapters for White and nine for Black, tied together by a 17-unit course',
-      'Every move checked with Stockfish 17.1, and every opponent reply weighted by how often club players choose it, from the Maia 1300 and 1500 networks',
-      'Maia runs through my own NumPy implementation of the Leela Chess Zero forward pass, so the build needs no engine binary, TensorFlow or GPU',
-      'Stockfish runs in the browser as WebAssembly, describes its best moves in words and plays on when a line ends',
-      'Reviews your three newest games, turns missed tactics into puzzles and closes each month with a recap',
-      'One HTML file with no framework, an SVG board with its own piece set, and 19 browser test suites',
+      'A 17-unit course over two repertoire books: 55 core lessons, 92 optional ones and 84 checkpoint positions',
+      'Three skill units cut from a Stockfish scan of 200 of my games: 26 threats I walked into, 18 winning positions I let slip and 16 endings',
+      'An 18-unit endings course. King and queen, king and rook, and king and pawn endings are judged by exact tables, worked out backwards from every mate',
+      'Every move checked with Stockfish 17.1. Every opponent reply carries the odds that a club player would choose it, from the Maia 1300 and 1500 networks',
+      'Maia runs through my own NumPy implementation of the Leela Chess Zero forward pass, so it needs no lc0 binary, TensorFlow or GPU',
+      'Stockfish.js 19 runs in the browser as WebAssembly, gives its best moves in words and plays on when a line ends',
+      'Accounts through Supabase keep progress in step across devices. The site installs as an app and works offline after the first visit',
+      'One HTML file with no framework or bundler, 1.9 MB over the wire, served by Cloudflare straight from the repository and covered by 22 browser test suites',
     ],
-    demo: { label: 'Try the app here', src: 'https://vladapl21.github.io/chess-opening-playbook/' },
+    demo: { label: 'Preview it inside this page', src: 'https://mychessprep.com/' },
     links: [
-      { label: 'Open the app in a new tab', href: 'https://vladapl21.github.io/chess-opening-playbook/' },
       { label: 'Source on GitHub', href: 'https://github.com/vladapl21/chess-opening-playbook' },
     ],
   },
