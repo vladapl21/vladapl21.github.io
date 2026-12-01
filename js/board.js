@@ -21,7 +21,7 @@ const IDLE_RETURN = 7000; // ms without touching the camera before it goes home
 const POPUP_EVERY = 2800; // ms between pop-ups while nobody is interacting
 const SHOWCASE_FOR = 30000; // ms the opening callout stays if nothing is opened
 
-export function createBoard({ canvas, overlay, pieces, opening, reducedMotion, insets: firstInsets, anchor, hold, onReady, onSelect, onHover, onFps }) {
+export function createBoard({ canvas, overlay, pieces, opening, reducedMotion, insets: firstInsets, anchor, outro, onReady, onSelect, onHover, onFps }) {
   // Phones and tablets get a lighter version of the scene: lower resolution,
   // a smaller shadow map, simpler materials and fewer facets on the pieces.
   const lite = window.matchMedia('(pointer: coarse)').matches || Math.min(window.innerWidth, window.innerHeight) < 700;
@@ -73,10 +73,13 @@ export function createBoard({ canvas, overlay, pieces, opening, reducedMotion, i
   key.target.position.set(0, 0, 0);
   key.castShadow = true;
   key.shadow.mapSize.set(lite ? 1024 : 2048, lite ? 1024 : 2048);
-  key.shadow.camera.near = 6;
+  // The lamp is far above the table, so the shadow map's depth range starts
+  // just above the tallest thing on it. A tight range is what keeps flat
+  // surfaces free of speckle.
+  key.shadow.camera.near = 16;
   key.shadow.camera.far = 60;
-  key.shadow.bias = -0.0004;
-  key.shadow.normalBias = 0.03;
+  key.shadow.bias = -0.0005;
+  key.shadow.normalBias = 0.06;
   key.shadow.radius = 5;
   scene.add(key, key.target);
   scene.add(new THREE.HemisphereLight(0x9fc4ea, 0x2a2018, 0.11));
@@ -858,12 +861,14 @@ export function createBoard({ canvas, overlay, pieces, opening, reducedMotion, i
   };
   const compiled = renderer.compileAsync ? renderer.compileAsync(scene, camera) : Promise.resolve();
   const uploaded = Promise.race([compiled, new Promise((resolve) => setTimeout(resolve, 4000))]).catch(() => {});
-  // `hold` lets the page keep its loading screen up for a minimum time.
-  Promise.all([uploaded, hold])
+  // Draw the first (slow) frame behind the loading screen, let the page play
+  // the loading screen's ending, and only then begin.
+  uploaded
     .then(() => {
       renderer.render(scene, camera);
-      requestAnimationFrame(begin);
-    });
+      return outro ? outro() : null;
+    })
+    .then(() => requestAnimationFrame(begin));
 
   return {
     select,

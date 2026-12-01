@@ -301,16 +301,30 @@ window.addEventListener('keydown', (e) => {
 // ---------- loading screen ----------
 
 const loader = $('#loader');
-// Moves the loading screen on: the bar, the detector's confidence, the status line.
+const loaderLive = () => loader && loader.isConnected && !loader.dataset.done;
+// Moves the loading screen on: the bar and the status line.
 function loaderStep(value, text) {
-  if (!loader || !loader.isConnected || loader.dataset.done) return;
+  if (!loaderLive()) return;
   $('#loader-fill').style.transform = `scaleX(${value})`;
-  $('#loader-conf').textContent = value.toFixed(2);
   $('#loader-status').textContent = text;
 }
+// The scene is ready. Let the object on show finish its turn (and at least
+// three objects have theirs), then find the board and hold on it for a beat.
+const SLOT = 1050; // ms per object; must match the 1.05s in the stylesheet
+function loaderFinale() {
+  if (!loaderLive()) return Promise.resolve();
+  const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  const elapsed = performance.now() - (window.__t0 || 0);
+  const until = reducedMotion ? 600 : Math.max(3 * SLOT, Math.ceil(elapsed / SLOT) * SLOT);
+  return wait(Math.max(0, until - elapsed)).then(() => {
+    if (!loaderLive()) return null;
+    loader.classList.add('is-final');
+    loaderStep(1, 'Found the board');
+    return wait(reducedMotion ? 400 : 1000);
+  });
+}
 function loaderDone() {
-  if (!loader || !loader.isConnected || loader.dataset.done) return;
-  loaderStep(0.97, 'Locked on');
+  if (!loaderLive()) return;
   loader.dataset.done = '1';
   loader.classList.add('is-done');
   setTimeout(() => loader.remove(), 1100);
@@ -325,14 +339,12 @@ $('#name').textContent = person.name;
 $('#year').textContent = new Date().getFullYear();
 $('#tracked').textContent = `${pieces.length} pieces tracked`;
 
-loaderStep(0.3, 'Setting up the pieces');
+loaderStep(0.3, 'Looking around the room');
 try {
   const { createBoard } = await import('./board.js');
-  loaderStep(0.55, 'Building the room');
+  loaderStep(0.55, 'Laying the table');
   await nextPaint();
-  // The loading screen always gets long enough to play its entrance.
-  const shown = performance.now() - (window.__t0 || 0);
-  const hold = new Promise((resolve) => setTimeout(resolve, Math.max(0, (reducedMotion ? 300 : 1500) - shown)));
+
   board = createBoard({
     canvas: $('#scene'),
     overlay: $('#overlay'),
@@ -349,7 +361,7 @@ try {
       }
       return anchorAt;
     },
-    hold,
+    outro: loaderFinale,
     onReady: loaderDone,
     onSelect: (id) => go(id),
     onHover: (id) => setHover(id),

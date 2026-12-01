@@ -133,12 +133,12 @@ function softShadow(c, blur, alpha, path) {
 const CONTACT_PX = 40; // texture pixels per unit
 const TABLE_W = 31;
 const TABLE_D = 20;
-function contactShadows(feet) {
-  const map = canvasTexture(TABLE_W * CONTACT_PX, TABLE_D * CONTACT_PX, (c, w, h) => {
+function shadowPatch(width, depth, feet) {
+  const map = canvasTexture(width * CONTACT_PX, depth * CONTACT_PX, (c, w, h) => {
     c.clearRect(0, 0, w, h);
     for (const f of feet) {
       softShadow(c, f.blur * CONTACT_PX, f.a, (p) => {
-        p.translate((f.x + TABLE_W / 2) * CONTACT_PX, (f.z + TABLE_D / 2) * CONTACT_PX);
+        p.translate((f.x + width / 2) * CONTACT_PX, (f.z + depth / 2) * CONTACT_PX);
         p.rotate(-f.rot);
         if (f.rect) p.rect(-f.rx * CONTACT_PX, -f.rz * CONTACT_PX, 2 * f.rx * CONTACT_PX, 2 * f.rz * CONTACT_PX);
         else p.ellipse(0, 0, f.rx * CONTACT_PX, f.rz * CONTACT_PX, 0, 0, Math.PI * 2);
@@ -146,15 +146,78 @@ function contactShadows(feet) {
     }
   });
   const m = new THREE.Mesh(
-    new THREE.PlaneGeometry(TABLE_W, TABLE_D).rotateX(-Math.PI / 2),
+    new THREE.PlaneGeometry(width, depth).rotateX(-Math.PI / 2),
     new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
   );
-  m.position.y = TABLE_TOP + 0.006;
+  m.position.y = 0.006;
   m.renderOrder = 1;
   return m;
 }
 
-// ---------- textures ----------
+// Polished metal that mirrors the room: brass, steel.
+const metals = new Map();
+function metal(color, roughness = 0.3) {
+  const key = `${color}|${roughness}`;
+  if (!metals.has(key)) metals.set(key, new THREE.MeshStandardMaterial({ color, metalness: 0.85, roughness, envMap: reflections, envMapIntensity: 0.8 }));
+  return metals.get(key);
+}
+
+// A thin rod between two points.
+function rod(a, b, radius, material) {
+  const from = new THREE.Vector3(...a);
+  const dir = new THREE.Vector3(...b).sub(from);
+  const length = dir.length();
+  const m = mesh(new THREE.CylinderGeometry(radius, radius, length, 8), material, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2, false);
+  m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+  m.receiveShadow = false;
+  return m;
+}
+
+// A smooth body lofted through cross-sections along z. Each section is
+// [z, width, height, centre height, centre x]; its outline is a rounded box.
+function loft(sections, around = 24, power = 2.6) {
+  const pos = [];
+  const uv = [];
+  const index = [];
+  sections.forEach(([z, w, h, cy, cx = 0], i) => {
+    for (let j = 0; j < around; j++) {
+      const t = (j / around) * Math.PI * 2;
+      const c = Math.cos(t);
+      const sn = Math.sin(t);
+      pos.push(cx + (w / 2) * Math.sign(c) * Math.abs(c) ** (2 / power), cy + (h / 2) * Math.sign(sn) * Math.abs(sn) ** (2 / power), z);
+      uv.push(j / around, i / (sections.length - 1));
+    }
+  });
+  for (let i = 0; i < sections.length - 1; i++) {
+    for (let j = 0; j < around; j++) {
+      const a = i * around + j;
+      const b = i * around + ((j + 1) % around);
+      index.push(a, b, a + around, b, b + around, a + around);
+    }
+  }
+  // close both ends
+  const last = sections.length - 1;
+  for (const [i, flip] of [[0, true], [last, false]]) {
+    const [z, , , cy, cx = 0] = sections[i];
+    const centre = pos.length / 3;
+    pos.push(cx, cy, z);
+    uv.push(0.5, i ? 1 : 0);
+    for (let j = 0; j < around; j++) {
+      const a = i * around + j;
+      const b = i * around + ((j + 1) % around);
+      if (flip) index.push(centre, b, a);
+      else index.push(centre, a, b);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(index);
+  g.computeVertexNormals();
+  return g;
+}
+
+// ---------- textures ----------// ---------- textures ----------
 
 function woodTexture({ base, dark, light, planks, seed }) {
   return canvasTexture(1024, 1024, (g, w, h) => {
@@ -321,36 +384,93 @@ function mesh(geometry, material, x, y, z, cast = true) {
 }
 
 function mugOfCoffee() {
-  const ceramic = mat(0xf1ece0, 0.35);
+  const ceramic = mat(0xf1ece0, 0.3);
   const mug = new THREE.Group();
-  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.55, 1.35, 44, 1, true), new THREE.MeshStandardMaterial({ color: 0xf1ece0, roughness: 0.35, side: THREE.DoubleSide }));
-  body.position.y = 0.68;
-  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 0.08, 28), ceramic);
-  base.position.y = 0.04;
-  const coffee = new THREE.Mesh(new THREE.CircleGeometry(0.58, 28).rotateX(-Math.PI / 2), mat(0x2a1708, 0.25));
-  coffee.position.y = 1.14;
-  const handle = new THREE.Mesh(new THREE.TorusGeometry(0.4, 0.09, 10, 20, Math.PI), ceramic);
-  handle.rotation.z = -Math.PI / 2;
-  handle.position.set(0.6, 0.7, 0);
-  mug.add(body, base, coffee, handle);
-  mug.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+  // turned with a real wall: foot, belly, a rounded lip, then down the inside
+  mug.add(mesh(spun([
+    [0, 0], [0.47, 0], [0.53, 0.03], [0.56, 0.1], [0.6, 0.5], [0.63, 1.25], [0.645, 1.33], [0.625, 1.36], [0.595, 1.34],
+    [0.575, 1.25], [0.55, 0.5], [0.5, 0.16], [0, 0.14],
+  ], 48), ceramic, 0, 0, 0));
+  const coffee = mesh(new THREE.CircleGeometry(0.585, 40).rotateX(-Math.PI / 2), mat(0x2a1708, 0.2), 0, 1.17, 0, false);
+  // an ear-shaped handle whose ends sink into the wall
+  const handle = mesh(new THREE.TorusGeometry(0.36, 0.075, 14, 36, Math.PI * 1.16), ceramic, 0.57, 0.72, 0);
+  handle.rotation.z = -Math.PI / 2 - 0.25;
+  handle.scale.set(1.12, 0.92, 1.25);
+  mug.add(coffee, handle);
   return mug;
 }
 
+// A clock dial: minute track, hour marks, numerals, two hands and the flag.
+function dialTexture(hours, minutes) {
+  return canvasTexture(256, 256, (c, w) => {
+    const m = w / 2;
+    c.clearRect(0, 0, w, w);
+    c.fillStyle = '#efe9da';
+    c.beginPath(); c.arc(m, m, m - 2, 0, Math.PI * 2); c.fill();
+    c.strokeStyle = '#1a1612';
+    c.lineWidth = 2;
+    c.beginPath(); c.arc(m, m, m - 16, 0, Math.PI * 2); c.stroke();
+    for (let i = 0; i < 60; i++) {
+      const a = (i / 60) * Math.PI * 2;
+      const long = i % 5 === 0;
+      c.lineWidth = long ? 4 : 1.5;
+      c.beginPath();
+      c.moveTo(m + Math.sin(a) * (m - 16), m - Math.cos(a) * (m - 16));
+      c.lineTo(m + Math.sin(a) * (m - (long ? 34 : 25)), m - Math.cos(a) * (m - (long ? 34 : 25)));
+      c.stroke();
+    }
+    c.fillStyle = '#1a1612';
+    c.font = "700 30px Georgia, 'Times New Roman', serif";
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    for (const [text, a] of [['12', 0], ['3', 0.25], ['6', 0.5], ['9', 0.75]]) {
+      c.fillText(text, m + Math.sin(a * Math.PI * 2) * (m - 56), m - Math.cos(a * Math.PI * 2) * (m - 56) + 2);
+    }
+    // the flag, which the minute hand lifts as the hour runs out
+    c.fillStyle = '#b3261e';
+    c.beginPath(); c.moveTo(m - 30, 22); c.lineTo(m - 10, 20); c.lineTo(m - 18, 40); c.fill();
+    const hand = (turn, length, width) => {
+      c.save();
+      c.translate(m, m);
+      c.rotate(turn * Math.PI * 2);
+      c.beginPath();
+      c.moveTo(-width, 14); c.lineTo(-width * 0.4, -length); c.lineTo(width * 0.4, -length); c.lineTo(width, 14);
+      c.fill();
+      c.restore();
+    };
+    c.fillStyle = '#14110e';
+    hand((hours + minutes / 60) / 12, 56, 5.5);
+    hand(minutes / 60, 86, 4);
+    c.beginPath(); c.arc(m, m, 8, 0, Math.PI * 2); c.fill();
+  });
+}
+
+// An analogue chess clock: a wooden case on a plinth, two brass-rimmed dials,
+// and two plungers joined by a rocker, one pressed.
 function chessClock() {
   const clock = new THREE.Group();
-  clock.add(box(4.6, 2.3, 1.7, mat(0x2a1a10, 0.45), 0, 1.15, 0, { round: 0.15, cast: true }));
-  for (const x of [-1.12, 1.12]) {
-    const face = new THREE.Mesh(new THREE.CylinderGeometry(0.86, 0.86, 0.06, 32).rotateX(Math.PI / 2), mat(0x9a9488, 0.55));
-    face.position.set(x, 1.2, 0.87);
-    const hand = box(0.06, 0.62, 0.03, mat(0x111111, 0.5), x + 0.12, 1.42, 0.91);
-    hand.rotation.z = -0.5;
-    const hand2 = box(0.06, 0.42, 0.03, mat(0x111111, 0.5), x - 0.12, 1.3, 0.91);
-    hand2.rotation.z = 0.9;
-    const button = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, x < 0 ? 0.5 : 0.24, 16), mat(0xc9a227, 0.35, { metalness: 0.7 }));
-    button.position.set(x, 2.3 + (x < 0 ? 0.25 : 0.12), 0);
-    clock.add(face, hand, hand2, button);
-  }
+  const wood = mat(0x4a2b18, 0.38);
+  const dark = mat(0x2a180d, 0.45);
+  const brass = metal(0xc9a227, 0.28);
+  const steel = metal(0xb9bec2, 0.3);
+  clock.add(box(4.9, 0.16, 1.78, dark, 0, 0.08, 0, { round: 0.05, cast: true }));
+  clock.add(box(4.6, 2.2, 1.5, wood, 0, 1.24, 0, { round: 0.14, cast: true }));
+  clock.add(box(4.74, 0.1, 1.62, dark, 0, 2.38, 0, { round: 0.04, cast: true }));
+  [[-1.14, 10, 9, 0.5], [1.14, 1, 52, 0.22]].forEach(([x, hours, minutes, up]) => {
+    const face = new THREE.Mesh(new THREE.CircleGeometry(0.84, 48), new THREE.MeshStandardMaterial({ map: dialTexture(hours, minutes), color: 0xb9b3a4, roughness: 0.5 }));
+    face.position.set(x, 1.26, 0.756);
+    const bezel = mesh(new THREE.TorusGeometry(0.87, 0.055, 10, 48), brass, x, 1.26, 0.76, false);
+    const pin = mesh(new THREE.SphereGeometry(0.05, 12, 8), brass, x, 1.26, 0.77, false);
+    // plunger: a steel stem with a domed brass cap
+    const stem = mesh(new THREE.CylinderGeometry(0.075, 0.075, up + 0.1, 12), steel, x, 2.43 + up / 2 - 0.05, 0, false);
+    const cap = mesh(spun([[0, 0], [0.2, 0], [0.23, 0.03], [0.23, 0.1], [0.19, 0.16], [0.1, 0.2], [0, 0.21]], 24), brass, x, 2.43 + up, 0);
+    cap.receiveShadow = false;
+    clock.add(face, bezel, pin, stem, cap);
+  });
+  // the rocker that lifts one plunger as the other goes down
+  const rocker = box(2.36, 0.05, 0.14, steel, 0, 2.43 + 0.36 - 0.04, 0);
+  rocker.rotation.z = -Math.atan((0.5 - 0.22) / 2.28);
+  clock.add(rocker, mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.34, 10), steel, 0, 2.6, 0, false));
   return clock;
 }
 
@@ -607,16 +727,77 @@ function cardTexture(rank) {
 }
 
 // Poker: a stack of chips, a couple loose, and ace-king of spades.
+// One chip shape for every chip. Its texture is laid out with the edge in the
+// bottom fifth and the face in the square above, so a single material per
+// colour covers the whole chip.
+let chipShape = null;
+function chipGeometry() {
+  if (chipShape) return chipShape;
+  const around = 40;
+  const g = new THREE.CylinderGeometry(0.56, 0.56, 0.1, around);
+  const uv = g.attributes.uv;
+  const sideCount = (around + 1) * 2;
+  for (let i = 0; i < uv.count; i++) {
+    if (i < sideCount) uv.setY(i, uv.getY(i) * 0.2);
+    else uv.setY(i, 0.2 + uv.getY(i) * 0.8);
+  }
+  chipShape = g;
+  return g;
+}
+const chipMaterials = new Map();
+function chipMaterial(color) {
+  if (chipMaterials.has(color)) return chipMaterials.get(color);
+  const base = `#${new THREE.Color(color).getHexString()}`;
+  const pale = color === 0xf4f1ea;
+  const inlay = pale ? '#1f5f92' : '#f4f1ea';
+  const map = canvasTexture(256, 320, (c, w) => {
+    c.fillStyle = base;
+    c.fillRect(0, 0, w, 320);
+    // face: six inserts at the rim, two rings, a plain centre
+    const m = w / 2;
+    for (let k = 0; k < 6; k++) {
+      const a = (k / 6) * Math.PI * 2;
+      c.fillStyle = inlay;
+      c.beginPath();
+      c.moveTo(m, m);
+      c.arc(m, m, m, a - 0.2, a + 0.2);
+      c.fill();
+    }
+    c.fillStyle = base;
+    c.beginPath(); c.arc(m, m, m * 0.74, 0, Math.PI * 2); c.fill();
+    c.strokeStyle = inlay;
+    c.lineWidth = 5;
+    c.beginPath(); c.arc(m, m, m * 0.68, 0, Math.PI * 2); c.stroke();
+    c.lineWidth = 2;
+    c.setLineDash([5, 7]);
+    c.beginPath(); c.arc(m, m, m * 0.56, 0, Math.PI * 2); c.stroke();
+    c.setLineDash([]);
+    // edge: the same six inserts seen from the side
+    for (let k = 0; k < 6; k++) {
+      const x = ((k / 6 + 0.25) % 1) * w;
+      c.fillStyle = inlay;
+      c.fillRect(x - 0.064 * w / 2, 256, 0.064 * w, 64);
+    }
+  });
+  const material = new THREE.MeshStandardMaterial({ map, roughness: 0.5 });
+  chipMaterials.set(color, material);
+  return material;
+}
+
 function pokerHand() {
   const g = new THREE.Group();
-  const chip = new THREE.CylinderGeometry(0.56, 0.56, 0.1, 28);
+  const chip = chipGeometry();
   const colors = [0x2774ae, 0xf4f1ea, 0xd7a91a, 0x10151c, 0x2774ae, 0xd7a91a, 0xf4f1ea, 0x2774ae, 0x10151c];
-  const stack = (list, x, z) => list.forEach((c, i) => g.add(mesh(chip, mat(c, 0.5), x + 0.015 * Math.sin(i * 2.1), 0.05 + i * 0.1, z + 0.015 * Math.cos(i * 1.7))));
+  const stack = (list, x, z) => list.forEach((c, i) => {
+    const m = mesh(chip, chipMaterial(c), x + 0.015 * Math.sin(i * 2.1), 0.05 + i * 0.1, z + 0.015 * Math.cos(i * 1.7));
+    m.rotation.y = i * 1.3; // the inserts don't line up from chip to chip
+    g.add(m);
+  });
   stack(colors, 0, 0);
   stack([0xd7a91a, 0x10151c, 0xd7a91a, 0xf4f1ea], -0.25, 1.45);
   // loose chips lying flat, each clear of the stacks and of each other
-  g.add(mesh(chip, mat(0xd7a91a, 0.5), 1.5, 0.05, 0.5));
-  g.add(mesh(chip, mat(0x2774ae, 0.5), 0.95, 0.05, -1.15));
+  g.add(mesh(chip, chipMaterial(0xd7a91a), 1.5, 0.05, 0.5));
+  g.add(mesh(chip, chipMaterial(0x2774ae), 0.95, 0.05, -1.15));
   const back = mat(0xfbf9f2, 0.6);
   ['A', 'K'].forEach((rank, i) => {
     const card = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.02, 2.45), [back, back, new THREE.MeshStandardMaterial({ map: cardTexture(rank), roughness: 0.6 }), back, back, back]);
@@ -632,9 +813,31 @@ function shuttlecock() {
   const body = new THREE.Group();
   const cork = mesh(new THREE.SphereGeometry(0.26, 24, 16), mat(0xf4f1ea, 0.5), 0, 0, 0);
   const band = mesh(new THREE.CylinderGeometry(0.265, 0.265, 0.07, 16), mat(0x2774ae, 0.5), 0, 0.14, 0, false);
+  // sixteen feathers: a shaft down each, rounded tips cut out of the top
+  // edge, and the two rings of thread that bind them
+  const feathers = canvasTexture(512, 160, (c, w, h) => {
+    c.clearRect(0, 0, w, h);
+    const fw = w / 16;
+    for (let k = 0; k < 16; k++) {
+      const x = k * fw;
+      c.fillStyle = k % 2 ? '#fbfaf5' : '#f1efe8';
+      c.beginPath();
+      c.moveTo(x, h);
+      c.lineTo(x, 26);
+      c.quadraticCurveTo(x + fw / 2, -22, x + fw, 26);
+      c.lineTo(x + fw, h);
+      c.fill();
+      c.strokeStyle = 'rgba(120, 112, 96, 0.55)';
+      c.lineWidth = 2;
+      c.beginPath(); c.moveTo(x + fw / 2, 6); c.lineTo(x + fw / 2, h); c.stroke();
+    }
+    c.fillStyle = '#2774ae';
+    c.fillRect(0, h * 0.62, w, 4);
+    c.fillRect(0, h * 0.8, w, 4);
+  });
   const skirt = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.72, 0.24, 0.95, 40, 1, true),
-    new THREE.MeshStandardMaterial({ color: 0xfbfaf5, roughness: 0.7, side: THREE.DoubleSide }),
+    new THREE.CylinderGeometry(0.72, 0.24, 0.95, 48, 1, true),
+    new THREE.MeshStandardMaterial({ map: feathers, alphaTest: 0.5, roughness: 0.75, side: THREE.DoubleSide }),
   );
   skirt.position.y = 0.62;
   skirt.castShadow = true;
@@ -648,22 +851,104 @@ function shuttlecock() {
   return g;
 }
 
-// A small open-wheel racing car, the kind you keep on a shelf.
+// A wheel with its axle along x: a tyre with rounded shoulders, a dished rim
+// and a gold band on the outer sidewall. `side` is +1 for the right-hand wheel.
+function carWheel(radius, width, side) {
+  const g = new THREE.Group();
+  const w = width / 2;
+  const rim = radius * 0.58;
+  const tyre = spun([[rim, -w], [radius - 0.07, -w], [radius - 0.02, -w + 0.03], [radius, -w + 0.09], [radius, w - 0.09], [radius - 0.02, w - 0.03], [radius - 0.07, w], [rim, w]], 32).rotateZ(Math.PI / 2);
+  g.add(mesh(tyre, mat(0x121315, 0.85), 0, 0, 0));
+  g.add(mesh(new THREE.CylinderGeometry(rim + 0.01, rim + 0.01, width * 0.8, 24).rotateZ(Math.PI / 2), metal(0x3a3d42, 0.35), 0, 0, 0, false));
+  g.add(mesh(new THREE.CylinderGeometry(0.06, 0.06, width + 0.03, 10).rotateZ(Math.PI / 2), metal(0xc9a227, 0.3), 0, 0, 0, false));
+  g.add(mesh(new THREE.TorusGeometry(radius - 0.085, 0.013, 6, 32).rotateY(Math.PI / 2), mat(0xd7a91a, 0.6), side * (w + 0.002), 0, 0, false));
+  g.traverse((o) => { o.receiveShadow = false; });
+  return g;
+}
+
+// A model open-wheel racing car, the kind you keep on a shelf. Nose towards -z,
+// standing on y = 0. A generic racer, not any real team's car.
 function raceCar() {
   const g = new THREE.Group();
-  const red = mat(0xc8201f, 0.35, { metalness: 0.2 });
-  const black = mat(0x111214, 0.6);
-  g.add(mesh(new THREE.BoxGeometry(0.8, 0.34, 2.4), red, 0, 0.36, 0.1));
-  const nose = mesh(new THREE.CylinderGeometry(0.08, 0.36, 1.6, 4).rotateX(-Math.PI / 2).rotateZ(Math.PI / 4), red, 0, 0.32, -1.85);
-  nose.scale.y = 0.6;
-  g.add(nose);
-  g.add(mesh(new THREE.BoxGeometry(0.46, 0.3, 0.7), black, 0, 0.62, 0.15));
-  g.add(mesh(new THREE.BoxGeometry(0.5, 0.42, 0.5), red, 0, 0.72, 0.85));
-  g.add(mesh(new THREE.BoxGeometry(2.0, 0.06, 0.42), black, 0, 0.2, -2.5));
-  g.add(mesh(new THREE.BoxGeometry(1.7, 0.07, 0.5), black, 0, 0.92, 1.45));
-  for (const sx of [-0.78, 0.78]) g.add(mesh(new THREE.BoxGeometry(0.06, 0.5, 0.5), black, sx, 0.72, 1.45));
-  const wheel = new THREE.CylinderGeometry(0.34, 0.34, 0.34, 20).rotateZ(Math.PI / 2);
-  for (const [x, z] of [[-0.8, -1.5], [0.8, -1.5], [-0.84, 1.05], [0.84, 1.05]]) g.add(mesh(wheel, black, x, 0.34, z));
+  const paint = new THREE.MeshStandardMaterial({ color: 0xc8201f, roughness: 0.3, metalness: 0.25, envMap: reflections, envMapIntensity: 0.28 });
+  const carbon = mat(0x15171a, 0.5);
+  const part = (geometry, material, x = 0, y = 0, z = 0) => {
+    const m = mesh(geometry, material, x, y, z);
+    m.receiveShadow = false; // small curved parts only pick up speckle from the shadow map
+    g.add(m);
+    return m;
+  };
+
+  // nose, tub and tail in one piece
+  part(loft([
+    [-2.72, 0.14, 0.09, 0.3], [-2.55, 0.22, 0.14, 0.31], [-2.1, 0.3, 0.18, 0.34], [-1.5, 0.42, 0.26, 0.4], [-0.9, 0.6, 0.36, 0.44],
+    [-0.4, 0.72, 0.46, 0.46], [0.2, 0.76, 0.5, 0.47], [0.8, 0.64, 0.54, 0.49], [1.4, 0.42, 0.4, 0.45], [1.95, 0.2, 0.2, 0.4],
+  ], 28), paint);
+  // airbox and engine cover
+  part(loft([[0.32, 0.18, 0.16, 0.84], [0.5, 0.28, 0.3, 0.83], [0.9, 0.26, 0.36, 0.76], [1.35, 0.16, 0.3, 0.66], [1.85, 0.05, 0.2, 0.55]], 20), paint);
+  part(new THREE.CircleGeometry(0.075, 16).rotateY(Math.PI), mat(0x050506, 0.9), 0, 0.84, 0.315); // the intake
+  // sidepods, with a dark inlet at the front of each
+  for (const sx of [-1, 1]) {
+    part(loft([[-0.38, 0.3, 0.26, 0.37, sx * 0.6], [-0.2, 0.42, 0.32, 0.38, sx * 0.6], [0.3, 0.5, 0.34, 0.37, sx * 0.58], [0.9, 0.44, 0.26, 0.34, sx * 0.5], [1.4, 0.2, 0.14, 0.3, sx * 0.36]], 20, 3.2), paint);
+    const inlet = part(new THREE.CircleGeometry(0.1, 16).rotateY(Math.PI), mat(0x050506, 0.9), sx * 0.6, 0.38, -0.385);
+    inlet.scale.set(1.25, 1.05, 1);
+    // mirror on a stalk
+    g.add(rod([sx * 0.3, 0.66, -0.3], [sx * 0.5, 0.74, -0.34], 0.012, carbon));
+    part(new THREE.BoxGeometry(0.16, 0.08, 0.05), carbon, sx * 0.55, 0.75, -0.34);
+  }
+  // floor and the plank under it
+  part(new THREE.BoxGeometry(1.5, 0.035, 3.0), carbon, 0, 0.15, 0.3);
+  // cockpit, driver and halo
+  const cockpit = part(new THREE.SphereGeometry(1, 20, 12), mat(0x08090a, 0.8), 0, 0.705, 0.12);
+  cockpit.scale.set(0.2, 0.05, 0.36);
+  part(new THREE.SphereGeometry(0.135, 20, 14), mat(0xffd100, 0.3), 0, 0.79, 0.2);
+  const visor = part(new THREE.SphereGeometry(0.137, 16, 8, 0, Math.PI * 2, 1.15, 0.5), mat(0x0b0c0e, 0.2), 0, 0.79, 0.2);
+  visor.rotation.x = 0.15;
+  part(new THREE.TorusGeometry(0.27, 0.028, 8, 24, Math.PI).rotateX(-Math.PI / 2), carbon, 0, 0.87, 0.26);
+  g.add(rod([0, 0.68, -0.22], [0, 0.87, -0.01], 0.026, carbon));
+  for (const sx of [-1, 1]) g.add(rod([sx * 0.27, 0.87, 0.26], [sx * 0.3, 0.7, 0.5], 0.026, carbon));
+
+  // front wing: main plane, two flaps a side, endplates, and the pylons that hang it from the nose
+  part(new THREE.BoxGeometry(2.04, 0.03, 0.4), carbon, 0, 0.13, -2.56);
+  for (const sx of [-1, 1]) {
+    const flap1 = part(new THREE.BoxGeometry(0.74, 0.025, 0.2), paint, sx * 0.62, 0.2, -2.46);
+    flap1.rotation.x = 0.32;
+    const flap2 = part(new THREE.BoxGeometry(0.7, 0.025, 0.16), paint, sx * 0.64, 0.27, -2.36);
+    flap2.rotation.x = 0.5;
+    part(new THREE.BoxGeometry(0.03, 0.26, 0.5), paint, sx * 1.02, 0.24, -2.52);
+    g.add(rod([sx * 0.09, 0.3, -2.5], [sx * 0.11, 0.14, -2.52], 0.016, carbon));
+  }
+  // rear wing: two elements between tall endplates, a beam wing, and its pylon
+  const main = part(new THREE.BoxGeometry(1.5, 0.045, 0.4), carbon, 0, 1.0, 1.78);
+  main.rotation.x = -0.2;
+  const flap = part(new THREE.BoxGeometry(1.5, 0.035, 0.2), paint, 0, 1.12, 1.98);
+  flap.rotation.x = -0.55;
+  for (const sx of [-1, 1]) part(new THREE.BoxGeometry(0.035, 0.66, 0.66), paint, sx * 0.765, 0.86, 1.84);
+  part(new THREE.BoxGeometry(1.3, 0.03, 0.18), carbon, 0, 0.52, 1.9);
+  part(new THREE.BoxGeometry(0.05, 0.56, 0.26), carbon, 0, 0.72, 1.74);
+
+  // wheels, and the wishbones that hold them
+  const wheels = [[-1.5, 0.34, 0.36, 0.84], [1.25, 0.37, 0.46, 0.86]];
+  for (const [z, radius, width, track] of wheels) {
+    for (const sx of [-1, 1]) {
+      const wheel = carWheel(radius, width, sx);
+      wheel.position.set(sx * track, radius, z);
+      g.add(wheel);
+      const hub = [sx * (track - width / 2), radius, z];
+      const inner = z < 0 ? 0.2 : 0.24;
+      g.add(rod([sx * inner, radius + 0.1, z - 0.32], hub, 0.014, carbon), rod([sx * inner, radius + 0.1, z + 0.3], hub, 0.014, carbon));
+      g.add(rod([sx * inner, radius - 0.1, z - 0.28], [hub[0], radius - 0.08, z], 0.014, carbon), rod([sx * inner, radius - 0.1, z + 0.26], [hub[0], radius - 0.08, z], 0.014, carbon));
+    }
+  }
+
+  // its shadow on whatever it stands on: dark under each tyre, softer under the body and wings
+  const mid = -0.31; // the car's middle, front to back
+  const feet = [{ x: 0, z: 0.1, rx: 0.5, rz: 1.9, rect: true, rot: 0, a: 0.4, blur: 0.3 }, { x: 0, z: -2.5, rx: 0.9, rz: 0.1, rect: true, rot: 0, a: 0.35, blur: 0.12 }, { x: 0, z: 1.8, rx: 0.7, rz: 0.15, rect: true, rot: 0, a: 0.28, blur: 0.2 }];
+  for (const [z, , width, track] of wheels) for (const sx of [-1, 1]) feet.push({ x: sx * track, z, rx: width / 2 - 0.03, rz: 0.2, rect: true, rot: 0, a: 0.7, blur: 0.1 });
+  for (const f of feet) f.z -= mid;
+  const shadow = shadowPatch(2.5, 5.4, feet);
+  shadow.position.z = mid;
+  g.add(shadow);
   return g;
 }
 
@@ -683,7 +968,19 @@ function golfBalls() {
   profile.push([0, 0.16]);
   g.add(mesh(spun(profile, 56), mat(0x2b1a0f, 0.42), 0, 0, 0));
   const ball = new THREE.SphereGeometry(0.4, 28, 18);
-  const white = mat(0xf7f6f1, 0.42);
+  const dimples = canvasTexture(256, 128, (c, w, h) => {
+    c.fillStyle = '#808080';
+    c.fillRect(0, 0, w, h);
+    c.fillStyle = '#3c3c3c';
+    for (let row = 0; row < 8; row++) {
+      for (let col = 0; col < 16; col++) {
+        c.beginPath();
+        c.arc((col + (row % 2 ? 0.5 : 0)) * 16 + 4, row * 16 + 8, 4.6, 0, Math.PI * 2);
+        c.fill();
+      }
+    }
+  }, { srgb: false, repeat: [2, 2] });
+  const white = new THREE.MeshStandardMaterial({ color: 0xf7f6f1, roughness: 0.4, bumpMap: dimples, bumpScale: 1.6 });
   const add = (x, y, z) => {
     const m = mesh(ball, white, x, y, z);
     m.receiveShadow = false; // a small sphere only picks up speckle from the shadow map
@@ -744,14 +1041,16 @@ function tableThings() {
   topBook.rotation.y = -0.25;
   books.add(topBook);
   const car = raceCar();
-  car.scale.setScalar(0.92);
-  car.position.set(-0.15, 0.7 + 0.56, -0.05);
-  car.rotation.y = Math.PI / 2 - 0.25;
+  const turn = Math.PI / 2 - 0.25; // lengthways along the top book
+  car.scale.setScalar(0.8);
+  // the car's middle is 0.31 behind its origin, so it is slid forward to sit centred on the book
+  car.position.set(-0.15 + 0.31 * 0.8 * Math.sin(turn), 0.7 + 0.56, -0.05 + 0.31 * 0.8 * Math.cos(turn));
+  car.rotation.y = turn;
   books.add(car);
   put(books, -10.6, -4.8, 0.18, [box(2.62, 1.87, { a: 0.6 })]);
 
   // right of the board: the clock, a poker hand, a shuttlecock, golf balls
-  put(chessClock(), 11.6, -7.0, -0.55, [box(2.3, 0.85, { a: 0.6 })]);
+  put(chessClock(), 11.6, -7.0, -0.55, [box(2.45, 0.89, { a: 0.65 })]);
   put(pokerHand(), 10.6, 4.6, -0.2, [
     round(0.58, { a: 0.65, blur: 0.16 }), round(0.58, { x: -0.25, z: 1.45, a: 0.65, blur: 0.16 }),
     round(0.56, { x: 1.5, z: 0.5, a: 0.5, blur: 0.1 }), round(0.56, { x: 0.95, z: -1.15, a: 0.5, blur: 0.1 }),
@@ -763,7 +1062,9 @@ function tableThings() {
     round(0.2, { x: -2.0, z: 1.2, a: 0.7, blur: 0.1 }), round(0.36, { x: -2.0, z: 1.2, a: 0.25, blur: 0.25 }),
   ]);
 
-  g.add(contactShadows(feet));
+  const contact = shadowPatch(TABLE_W, TABLE_D, feet);
+  contact.position.y = y + 0.006;
+  g.add(contact);
   return g;
 }
 

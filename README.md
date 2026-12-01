@@ -35,7 +35,7 @@ There is nothing to build. GitHub Pages serves the `main` branch as it is, and `
 
 ## The loading screen
 
-While the 3D scene is built, a loading screen shows the detector locking on to a chess king over a chequered floor: a gold box with a scan line, and a confidence that climbs with each loading stage (`loaderStep` in `js/main.js`). It stays up for at least a second and a half so its entrance always plays, and removes itself if the main script ever fails. Its markup is at the top of `index.html`.
+While the 3D scene is built, the detector looks round the room: one at a time it picks out the things on the table (coffee, a shuttlecock, the ace of spades, a dartboard, the race car, eggs Benedict) as line drawings with a gold box and a label. When the scene is ready it finds the chessboard, holds for a beat and moves in. The round starts on a different object each visit, at least three objects are shown, and the screen removes itself if the main script ever fails. Its markup and drawings are at the top of `index.html`; the timing is `SLOT` in `js/main.js` and the 1.05s in `css/site.css`.
 
 ## The opening callout
 
