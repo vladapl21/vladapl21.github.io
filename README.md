@@ -35,7 +35,7 @@ There is nothing to build. GitHub Pages serves the `main` branch as it is, and `
 
 ## The loading screen
 
-While the 3D scene is built, a loading screen shows the detector locking on to the name over a chequered floor: a gold box with a scan line, and a confidence that climbs with each loading stage (`loaderStep` in `js/main.js`). It stays up for at least a second and a half so its entrance always plays, and removes itself if the main script ever fails. Its markup is at the top of `index.html`.
+While the 3D scene is built, a loading screen shows the detector locking on to a chess king over a chequered floor: a gold box with a scan line, and a confidence that climbs with each loading stage (`loaderStep` in `js/main.js`). It stays up for at least a second and a half so its entrance always plays, and removes itself if the main script ever fails. Its markup is at the top of `index.html`.
 
 ## The opening callout
 

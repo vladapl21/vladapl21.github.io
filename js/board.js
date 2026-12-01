@@ -171,7 +171,7 @@ export function createBoard({ canvas, overlay, pieces, opening, reducedMotion, i
       line.setAttribute('class', 'callout-line');
       const path = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
       line.append(path);
-      overlay.append(line, el);
+      overlay.parentNode.append(line, el); // outside the overlay, so the header's shading doesn't dim it
       showcase = { man, el, line, path, conf, active: false, done: false, startAt: Infinity, until: 0, w: null, h: 0, drawn: {} };
     }
     const el = document.createElement('div');
@@ -264,7 +264,8 @@ export function createBoard({ canvas, overlay, pieces, opening, reducedMotion, i
     const target = new THREE.Vector3(0, 0, 0.2);
     const phi = rad(mobile ? 54 : 66);
     const theta = rad(mobile ? -16 : -24);
-    const pad = mobile ? { top: 12, side: 8, bottom: 56 } : { top: height * 0.33, side: 60, bottom: 64 };
+    const sideways = mobile && width > height && height < 560; // a phone held sideways
+    const pad = sideways ? { top: 6, side: 8, bottom: 10 } : mobile ? { top: 12, side: 8, bottom: 56 } : { top: height * 0.33, side: 60, bottom: 64 };
     const x0 = insets.left + pad.side;
     const x1 = width - pad.side;
     const y0 = insets.top + pad.top;
@@ -274,6 +275,8 @@ export function createBoard({ canvas, overlay, pieces, opening, reducedMotion, i
     const v = new THREE.Vector3();
     let radius = 12;
     let shift = { x: 0, y: 0 };
+    let top = 0; // where the board's highest point and lowest point land
+    let bottom = 0;
     for (; radius < controls.maxDistance - 1; radius += 0.5) {
       probe.position.setFromSphericalCoords(radius, phi, theta).add(target);
       probe.lookAt(target);
@@ -288,7 +291,15 @@ export function createBoard({ canvas, overlay, pieces, opening, reducedMotion, i
       }
       // centred sideways; on wide screens resting on the bottom of the free area
       shift = { x: (bx0 + bx1) / 2 - (x0 + x1) / 2, y: mobile ? (by0 + by1) / 2 - (y0 + y1) / 2 : by1 - y1 };
+      top = by0 - shift.y;
+      bottom = by1 - shift.y;
       if (bx1 - bx0 <= x1 - x0 && by1 - by0 <= y1 - y0) break;
+    }
+    // On a phone the opening callout stands above the board: while it is still
+    // to come, sit the board low enough to leave it room under the header.
+    if (mobile && !sideways && showcase && !showcase.done) {
+      const lack = insets.top + 6 + showcase.el.offsetHeight + 34 - top;
+      if (lack > 0) shift.y -= Math.min(lack, Math.max(0, y1 - bottom));
     }
     const pos = new THREE.Vector3().setFromSphericalCoords(radius, phi, theta).add(target);
     return { pos, target, shift };
@@ -676,23 +687,31 @@ export function createBoard({ canvas, overlay, pieces, opening, reducedMotion, i
       const s = showcase;
       const b = s.man.rect;
       if (s.w == null) { s.w = s.el.offsetWidth; s.h = s.el.offsetHeight; }
-      let left;
-      let bottom;
-      let points;
+      const minTop = Math.max(8, insets.top + 6);
       const right = b.x + b.w;
-      if (right + 50 + s.w <= width - 8 && b.y - 36 - s.h >= 8) {
+      let left;
+      let top;
+      let points;
+      if (right + 50 + s.w <= width - 8) {
         left = Math.round(right + 50);
-        bottom = Math.round(b.y - 36);
-        points = `${right.toFixed(0)},${b.y.toFixed(0)} ${(right + 36).toFixed(0)},${bottom} ${left},${bottom}`;
+        top = Math.round(Math.max(minTop, b.y - 36 - s.h));
+        const bottom = top + s.h;
+        if (bottom <= b.y) {
+          points = `${right.toFixed(0)},${b.y.toFixed(0)} ${(right + 36).toFixed(0)},${bottom} ${left},${bottom}`;
+        } else {
+          // no room above: the callout stands level with the box, joined by a straight line
+          const y = Math.round(Math.min(bottom - 2, b.y + b.h / 2));
+          points = `${right.toFixed(0)},${y} ${left},${y}`;
+        }
       } else {
         const cx = b.x + b.w / 2;
         left = Math.round(Math.max(8, Math.min(width - 8 - s.w, cx - s.w / 2)));
-        bottom = Math.round(Math.max(8 + s.h, b.y - 26));
-        points = `${cx.toFixed(0)},${b.y.toFixed(0)} ${cx.toFixed(0)},${bottom}`;
+        top = Math.round(Math.max(minTop, b.y - 26 - s.h));
+        points = `${cx.toFixed(0)},${b.y.toFixed(0)} ${cx.toFixed(0)},${top + s.h}`;
       }
-      if (left !== s.drawn.left || bottom !== s.drawn.bottom) {
-        s.el.style.transform = `translate3d(${left}px, ${bottom - s.h}px, 0)`;
-        s.drawn.left = left; s.drawn.bottom = bottom;
+      if (left !== s.drawn.left || top !== s.drawn.top) {
+        s.el.style.transform = `translate3d(${left}px, ${top}px, 0)`;
+        s.drawn.left = left; s.drawn.top = top;
       }
       if (points !== s.drawn.points) { s.path.setAttribute('points', points); s.drawn.points = points; }
     }

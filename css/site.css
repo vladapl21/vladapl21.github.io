@@ -58,7 +58,7 @@ a { color: inherit; }
 h1, h2, h3, p, ul, figure { margin: 0; }
 
 /* ---------- loading screen ----------
-   The detector locks on to the name while the scene is built: a gold box,
+   The detector locks on to a chess king while the scene is built: a gold box,
    a sweeping scan line, and a confidence that climbs as the page loads.
    Everything that moves uses transform or opacity only, so it keeps running
    smoothly while the page is busy building the 3D scene. */
@@ -90,12 +90,14 @@ h1, h2, h3, p, ul, figure { margin: 0; }
   position: relative;
   display: grid;
   justify-items: stretch;
+  width: min(72vw, 19rem);
   margin-top: -6vh;
   transition: transform 0.85s cubic-bezier(0.3, 0, 0.2, 1);
 }
 .loader-box {
   position: relative;
-  padding: clamp(0.9rem, 3.4vw, 1.9rem) clamp(1.1rem, 4.6vw, 2.5rem) clamp(0.8rem, 3vw, 1.6rem);
+  justify-self: center;
+  padding: 1.3rem 1.7rem 1.1rem;
   border: 2px solid var(--gold);
   background: rgba(2, 28, 46, 0.55);
   animation: loader-lock 0.6s cubic-bezier(0.2, 0.9, 0.2, 1) both;
@@ -108,7 +110,7 @@ h1, h2, h3, p, ul, figure { margin: 0; }
   animation: loader-ring 1.7s ease-out 0.5s infinite both;
   pointer-events: none;
 }
-.loader-tag { position: absolute; left: -2px; bottom: 100%; padding: 0.3rem 0.55rem; font-size: clamp(0.875rem, 2.6vw, 1.0625rem); }
+.loader-tag { position: absolute; left: -2px; bottom: 100%; padding: 0.3rem 0.55rem; font-size: 1rem; }
 .loader-scan { position: absolute; inset: 0; overflow: hidden; }
 .loader-scan::before {
   content: '';
@@ -121,15 +123,8 @@ h1, h2, h3, p, ul, figure { margin: 0; }
   background: linear-gradient(to bottom, rgba(255, 209, 0, 0), rgba(255, 209, 0, 0.2));
   animation: loader-scan 1.7s cubic-bezier(0.45, 0, 0.55, 1) 0.35s infinite both;
 }
-.loader-name {
-  position: relative;
-  font: 800 clamp(2.9rem, 12.5vw, 7.6rem) / 0.84 var(--display);
-  letter-spacing: 0.005em;
-  text-transform: uppercase;
-  white-space: nowrap;
-}
-.loader-name span { display: block; }
-.loader-bar { height: 3px; margin-top: 0.9rem; background: rgba(139, 184, 232, 0.22); overflow: hidden; }
+.loader-piece { position: relative; display: block; height: clamp(8.5rem, 27vh, 14rem); width: auto; fill: var(--ivory); }
+.loader-bar { height: 3px; margin-top: 1.5rem; background: rgba(139, 184, 232, 0.22); overflow: hidden; }
 #loader-fill {
   display: block;
   height: 100%;
@@ -138,7 +133,7 @@ h1, h2, h3, p, ul, figure { margin: 0; }
   transform-origin: 0 50%;
   transition: transform 1s cubic-bezier(0.2, 0.7, 0.2, 1);
 }
-.loader-status { margin-top: 0.6rem; color: var(--sky); font-size: 0.9375rem; }
+.loader-status { margin-top: 0.6rem; color: var(--sky); font-size: 0.9375rem; text-align: center; }
 
 /* leaving: the box pushes towards the viewer as the screen clears */
 #loader.is-done { opacity: 0; pointer-events: none; }
@@ -146,7 +141,7 @@ h1, h2, h3, p, ul, figure { margin: 0; }
 
 @keyframes loader-ring {
   from { transform: scale(1); opacity: 0.8; }
-  to { transform: scale(1.1, 1.22); opacity: 0; }
+  to { transform: scale(1.3, 1.2); opacity: 0; }
 }
 @keyframes loader-lock {
   from { transform: scale(1.22); opacity: 0; }
@@ -267,10 +262,10 @@ body.has-panel .scrim { opacity: 1; }
 /* The callout on the featured piece when the page first loads: a detection
    label opened out, joined to the piece's box by a gold line. */
 .callout {
-  position: absolute;
+  position: fixed;
   left: 0;
   top: 0;
-  z-index: 4;
+  z-index: 3;
   width: max-content;
   max-width: min(15.5rem, calc(100vw - 16px));
   opacity: 0;
@@ -290,7 +285,7 @@ body.has-panel .scrim { opacity: 1; }
 .callout-body span { display: block; margin-top: 0.3rem; font-size: 0.9375rem; line-height: 1.35; text-wrap: balance; }
 .callout-body i { display: block; margin-top: 0.4rem; color: var(--gold); font-style: normal; font-weight: 700; font-size: 0.875rem; }
 .callout:hover .callout-body { box-shadow: inset 0 0 0 2px var(--gold); }
-.callout-line { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity 0.4s; }
+.callout-line { position: fixed; inset: 0; z-index: 3; width: 100%; height: 100%; opacity: 0; pointer-events: none; transition: opacity 0.4s; }
 .callout-line.is-on { opacity: 1; }
 .callout-line polyline { fill: none; stroke: var(--gold); stroke-width: 1.5; }
 
@@ -488,6 +483,8 @@ dialog iframe { flex: 1; width: 100%; border: 0; background: #fff; }
 body[data-mode='plain'] #scene,
 body[data-mode='plain'] #overlay,
 body[data-mode='plain'] .scrim,
+body[data-mode='plain'] .callout,
+body[data-mode='plain'] .callout-line,
 body[data-mode='plain'] .index,
 body[data-mode='plain'] .panel,
 body[data-mode='plain'] .hint,
@@ -545,6 +542,8 @@ body.no-board .no-board-note { display: block; }
   .index .is-featured { order: -1; }
   .callout-body b { font-size: 1.35rem; }
   .callout-body span { font-size: 0.875rem; }
+  /* the open section's own box and tag would run under the header; the sheet's title says it instead */
+  #overlay.is-live .det.is-selected { opacity: 0; }
   /* On a phone the name sits over the sofa, so the top is darkened further to keep it readable. */
   .scrim { opacity: 1; background: linear-gradient(to bottom, rgba(2, 20, 34, 0.97) 0, rgba(2, 20, 34, 0.9) 8rem, rgba(2, 20, 34, 0) 13rem); }
 
@@ -565,6 +564,44 @@ body.no-board .no-board-note { display: block; }
   .det-tag, .det-more { font-size: 0.75rem; }
   .det-label { flex-direction: column; align-items: flex-start; }
   .det-more { max-width: 70vw; overflow: hidden; text-overflow: ellipsis; }
+}
+
+/* Short phones: the opening callout keeps its tag and one line. */
+@media (max-width: 999px) and (max-height: 700px) {
+  .callout-body b, .callout-body span { display: none; }
+  .callout-body i { margin-top: 0; }
+}
+
+/* Narrow phones: the picture viewer's title gets a row to itself. */
+@media (max-width: 640px) {
+  #zoom { height: fit-content; max-height: 94vh; }
+  #zoom header { flex-wrap: wrap; row-gap: 0.4rem; padding: 0.55rem 0.6rem; }
+  #zoom h2 { flex: 1 0 100%; }
+  #zoom-count { margin-right: auto; }
+  #zoom img { flex: none; height: auto; max-height: 72vh; }
+}
+
+/* A phone held sideways: the sections stay as a row along the bottom, the
+   panel moves to the right-hand side, and the header shrinks to one line. */
+@media (max-width: 999px) and (orientation: landscape) and (max-height: 560px) {
+  .mast { top: 10px; }
+  .mast h1 { font-size: 1.9rem; line-height: 1; }
+  .mast h1 span { display: inline; }
+  .mast p { margin-top: 0.15rem; font-size: 0.8125rem; }
+  body[data-mode='board'] .links { top: 12px; left: auto; right: var(--edge); }
+  .hint { display: none; }
+  .panel {
+    top: 48px;
+    bottom: 8px;
+    left: auto;
+    right: 8px;
+    width: min(25rem, 54vw);
+    max-width: none;
+    max-height: none;
+    margin: 0;
+    transform: translateX(calc(100% + 40px));
+  }
+  .scrim { background: linear-gradient(to bottom, rgba(2, 20, 34, 0.95) 0, rgba(2, 20, 34, 0) 6rem); }
 }
 
 /* Short laptop screens: tighten the index so it never needs to scroll. */

@@ -26,14 +26,14 @@
   <noscript><style>#loader { display: none; }</style></noscript>
 </head>
 <body data-mode="board">
-  <!-- Loading screen: the detector locking on to the name while the 3D scene is built. -->
+  <!-- Loading screen: the detector locking on to a chess king while the 3D scene is built. -->
   <div id="loader" role="status" aria-label="Loading">
     <svg class="loader-floor" viewBox="0 0 1600 500" preserveAspectRatio="xMidYMax slice" aria-hidden="true"></svg>
     <div class="loader-stage" aria-hidden="true">
       <div class="loader-box">
-        <span class="det-tag loader-tag"><b>vlad</b> <i id="loader-conf">0.08</i></span>
+        <span class="det-tag loader-tag"><b>king</b> <i id="loader-conf">0.08</i></span>
         <span class="loader-scan"></span>
-        <p class="loader-name"><span>Vlad</span><span>Plyushchenko</span></p>
+        <svg class="loader-piece" viewBox="0 0 100 158" aria-hidden="true"><path d="M46 4h8v8h10v8H54v12l16 4q6 8-4 26l4 2v8h-8q0 32 8 54l6 2v10l6 2v14H18v-14l6-2v-10l6-2q8-22 8-54h-8v-8l4-2Q24 44 30 36l16-4V20H36v-8h10z"/></svg>
       </div>
       <div class="loader-bar"><span id="loader-fill"></span></div>
       <p class="loader-status" id="loader-status">Finding the board</p>

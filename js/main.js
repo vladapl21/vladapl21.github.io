@@ -31,6 +31,7 @@ for (const p of pieces) for (const alias of p.aliases || []) byId.set(alias, p);
 const ordered = groups.flatMap((g) => pieces.filter((p) => p.group === g));
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const isMobile = () => window.innerWidth < 1000;
+const sideways = () => window.matchMedia('(max-width: 999px) and (orientation: landscape) and (max-height: 560px)').matches;
 
 const indexNav = $('#index');
 const panel = $('#panel');
@@ -219,7 +220,9 @@ function buildPlain() {
 function currentInsets() {
   const open = Boolean(selected);
   if (isMobile()) {
-    const top = $('.links').getBoundingClientRect().bottom;
+    const top = Math.max($('.links').getBoundingClientRect().bottom, $('.mast').getBoundingClientRect().bottom);
+    // A phone held sideways puts the panel on the right, as on a desktop.
+    if (sideways()) return { top, right: open ? panel.offsetWidth + 16 : 0, bottom: open ? 0 : indexNav.offsetHeight };
     return { top, bottom: open ? panel.offsetHeight + 8 : indexNav.offsetHeight };
   }
   return { left: indexNav.offsetLeft + indexNav.offsetWidth, right: open ? panel.offsetWidth + 24 : 0 };
